@@ -412,10 +412,11 @@ private:
 class PacketBuilder
 {
 public:
-    PacketBuilder(void* ptr) : ptr(reinterpret_cast<UPtr>(ptr)) { }
+    explicit PacketBuilder(void* ptr) : ptr(reinterpret_cast<UPtr>(ptr)) { }
+    explicit PacketBuilder(UPtr ptr) : ptr(ptr){ }
 
     template<typename Type>
-    Type* write(const Type& t = { }, U16 offsetBytes = UINT16_MAX, U16 alignment = 1) {
+    Type* write(const Type& t = { }, I32 offsetBytes = INT32_MIN, U16 alignment = 1) {
         UPtr curr = offset(offsetBytes);
         UPtr aligned = align(curr, alignment);
         Type* result = new (reinterpret_cast<void*>(aligned)) Type(t);
@@ -423,8 +424,8 @@ public:
         return result;
     }
 
-    UPtr offset(U16 offsetBytes) {
-        if (offsetBytes == UINT16_MAX) return ptr;
+    UPtr offset(I32 offsetBytes) {
+        if (offsetBytes == INT32_MIN) return ptr;
         ptr += offsetBytes;
         return ptr;
     }
@@ -441,14 +442,20 @@ public:
         : m_current(baseAddress), m_bytesRead(0ull) {}
 
     template <typename T>
-    T* consume(size_t count = 1, u16 alignment = 1u) 
+    T* consume(size_t count = 1, i32 offsetBytes = INT32_MIN, u16 alignment = 1u) 
     {
-        UPtr curr = m_current;
+        UPtr curr = offset(offsetBytes);
         UPtr aligned = align(curr, alignment);
         T* result = reinterpret_cast<T*>(aligned);
         m_bytesRead += (aligned + sizeof(T) * count) - m_current;
         m_current = aligned + sizeof(T) * count;
         return result;
+    }
+
+    UPtr offset(i32 bytes) {
+        if (bytes == INT32_MIN) return m_current;
+        m_current += bytes;
+        return m_current;
     }
 
     U64 bytesRead() const { return m_bytesRead; }
