@@ -415,12 +415,18 @@ public:
     PacketBuilder(void* ptr) : ptr(reinterpret_cast<UPtr>(ptr)) { }
 
     template<typename Type>
-    Type* write(const Type& t = { }, U16 alignment = 1) {
-        UPtr curr = ptr;
+    Type* write(const Type& t = { }, U16 offsetBytes = UINT16_MAX, U16 alignment = 1) {
+        UPtr curr = offset(offsetBytes);
         UPtr aligned = align(curr, alignment);
         Type* result = new (reinterpret_cast<void*>(aligned)) Type(t);
         ptr = aligned + sizeof(Type);
         return result;
+    }
+
+    UPtr offset(U16 offsetBytes) {
+        if (offsetBytes == UINT16_MAX) return ptr;
+        ptr += offsetBytes;
+        return ptr;
     }
 
     UPtr raw() { return ptr; }
@@ -463,13 +469,13 @@ namespace Internal {
     struct DataListener
     {
         void* value;
-        RecluseFramework_PUBLIC_API DataListener(const std::string& command, void* globalVariable);
+        RecluseFramework_PUBLIC_API             DataListener(const std::string& command, void* globalVariable);
     private:
-        void storeData(const std::string& command, DataListener* data);
+        void                                    storeData(const std::string& command, DataListener* data);
     };
-    RecluseFramework_PUBLIC_API DataListener* obtainData(const std::string& command);
-    RecluseFramework_PUBLIC_API Bool setData(const std::string& command, const void* value, size_t sizeBytesToWrite);
-    RecluseFramework_PUBLIC_API Bool setDataAsString(const std::string& command, const char* value);
+    RecluseFramework_PUBLIC_API DataListener*   obtainData(const std::string& command);
+    RecluseFramework_PUBLIC_API Bool            setData(const std::string& command, const void* value, size_t sizeBytesToWrite);
+    RecluseFramework_PUBLIC_API Bool            setDataAsString(const std::string& command, const char* value);
 } // Internal
 
 
