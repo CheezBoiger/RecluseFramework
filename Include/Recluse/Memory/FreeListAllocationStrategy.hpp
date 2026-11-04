@@ -29,14 +29,14 @@ public:
         m_memBlocks.clear();
     }
 
-    ResultCode onInitialize(Allocator<FreeListStrategy>* super);
-    ResultCode onAllocate(Allocator<FreeListStrategy>* super, Allocation* pOutput, U64 requestSz, U16 alignment);
-    ResultCode onFree(Allocator<FreeListStrategy>* super, Allocation* pOutput);
+    ResultCode on_initialize(allocator_t<FreeListStrategy>* super);
+    ResultCode on_allocate(allocator_t<FreeListStrategy>* super, allocation_t* pOutput, U64 requestSz, U16 alignment);
+    ResultCode on_free(allocator_t<FreeListStrategy>* super, allocation_t* pOutput);
     
-    ResultCode onReset(Allocator<FreeListStrategy>* super);
-    ResultCode onCleanUp(Allocator<FreeListStrategy>* super);
+    ResultCode on_reset(allocator_t<FreeListStrategy>* super);
+    ResultCode on_clean_up(allocator_t<FreeListStrategy>* super);
 
-    ResultCode onRebase(Allocator<FreeListStrategy>* super, UPtr newAddress, U64 sizeBytes)
+    ResultCode on_rebase(allocator_t<FreeListStrategy>* super, UPtr newAddress, U64 sizeBytes)
     {
         return RecluseResult_NoImpl;
     }

@@ -27,8 +27,8 @@ public:
     }
 
 protected:
-    ResultCode onAllocate(Allocation* output, U64 requestSizeBytes, U16 alignment);
-    ResultCode onFree(Allocation* output);
+    ResultCode onAllocate(allocation_t* output, U64 requestSizeBytes, U16 alignment);
+    ResultCode onFree(allocation_t* output);
 
     ResultCode onReset();
 private:
@@ -40,11 +40,11 @@ private:
         U32                 pad0;
     };
 
-    BlockNode* allocateBlock(Allocator<PoolStrategy>* super, U32 sizeBytes)
+    BlockNode* allocateBlock(allocator_t<PoolStrategy>* super, U32 sizeBytes)
     {
         if (!m_root)
         {
-            BlockNode* base = (BlockNode*)super->getBaseAddress();
+            BlockNode* base = (BlockNode*)super->get_base_address();
             new (base) BlockNode();
             base->baseAddress = sizeof(BlockNode);
             base->next = nullptr;
@@ -52,7 +52,7 @@ private:
         }
     }
 
-    ResultCode onRebase(Allocator<PoolStrategy>* super, UPtr newAddress, U64 sizeBytes)
+    ResultCode onRebase(allocator_t<PoolStrategy>* super, UPtr newAddress, U64 sizeBytes)
     {
         return RecluseResult_NoImpl;
     }

@@ -112,7 +112,7 @@ public:
 
 private:
     MutexGuard                      m_messageQueueMutex;
-    Allocator<LinearStrategy>*      m_pMessageAllocator;
+    allocator_t<LinearStrategy>*    m_pMessageAllocator;
     MemoryPool                      m_messageMemPool;
     std::queue<EventMessage*>       m_messages;             //< The Message queue.
     std::vector<MessageReceiveFunc> m_messageReceivers;

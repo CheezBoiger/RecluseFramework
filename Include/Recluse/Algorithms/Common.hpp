@@ -24,6 +24,12 @@ class GenericCompare
     virtual Bool operator() (const T& lh, const T& rh) const = 0;
 };
 
+template<typename type_t>
+struct compare_equal
+{
+    bool operator() (const type_t& lh, const type_t& rh) const { return (lh == rh); }
+};
+
 
 template <typename T>
 class CompareLess : public GenericCompare<T>

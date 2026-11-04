@@ -1,6 +1,7 @@
 //
 #include <gtest/gtest.h>
 #include <Recluse/Memory/MemoryArena.hpp>
+#include <Recluse/Structures/LinkedList.hpp>
 
 TEST(MemoryTest, MemoryArenaStaticAllocate)
 {
@@ -11,16 +12,16 @@ TEST(MemoryTest, MemoryArenaStaticAllocate)
     const float floatTest = 5.234f;
     struct TestStruct { int v; char f; };
 
-    struct TestStruct* mo = memoryArena.allocate<struct TestStruct>();
-    int* t0 = memoryArena.allocate<int>();
+    struct TestStruct* mo = memoryArena.allocateType<struct TestStruct>();
+    int* t0 = memoryArena.allocateType<int>();
 
     *t0 = varTest;
 
-    float* t1 = memoryArena.allocate<float>();
+    float* t1 = memoryArena.allocateType<float>();
 
     *t1 = floatTest;
 
-    struct TestStruct* t2 = memoryArena.allocate<struct TestStruct>(2);
+    struct TestStruct* t2 = memoryArena.allocateType<struct TestStruct>(2);
 
     EXPECT_EQ(varTest, *t0);
     EXPECT_EQ(floatTest, *t1);
@@ -32,16 +33,16 @@ TEST(MemoryTest, MemoryArenaDynamic)
     // Simple scratch memory, re-sizes to 32 byte allocations.
     ArenaAllocator<8, true> alloc;
 
-    U64* c0 = alloc.allocate<U64>();
+    U64* c0 = alloc.allocateType<U64>();
     ASSERT_NE(c0, nullptr);
     *c0 = 42;
-    U64* c1 = alloc.allocate<U64>();
+    U64* c1 = alloc.allocateType<U64>();
     ASSERT_NE(c1, nullptr);
     *c1 = 35;
-    U64* c2 = alloc.allocate<U64>();
+    U64* c2 = alloc.allocateType<U64>();
     ASSERT_NE(c2, nullptr);
     *c2 = 900;
-    U64* c3 = alloc.allocate<U64>();
+    U64* c3 = alloc.allocateType<U64>();
     ASSERT_NE(c3, nullptr);
     *c3 = 1030;
 
@@ -60,7 +61,7 @@ TEST(MemoryTest, MemoryArenaDynamicHuge)
 
     for (u32 i = 0; i < 10000; ++i)
     {
-        U64* ptr = alloc.allocate<U64>();
+        U64* ptr = alloc.allocateType<U64>();
         ASSERT_NE(ptr, nullptr);
         *ptr = i;
     }
@@ -78,13 +79,13 @@ TEST(MemoryTest, MemoryArenaDynamicPaged)
     // Simple scratch memory, re-sizes to 32 byte allocations. Paged to 4096
     ArenaAllocator<8, true, 4096ull> alloc;
 
-    U64* c0 = alloc.allocate<U64>();
+    U64* c0 = alloc.allocateType<U64>();
     *c0 = 42;
-    U64* c1 = alloc.allocate<U64>();
+    U64* c1 = alloc.allocateType<U64>();
     *c1 = 35;
-    U64* c2 = alloc.allocate<U64>();
+    U64* c2 = alloc.allocateType<U64>();
     *c2 = 900;
-    U64* c3 = alloc.allocate<U64>();
+    U64* c3 = alloc.allocateType<U64>();
     *c3 = 1030;
 
     U64* address = (U64*)alloc.getBaseAddress();
@@ -115,4 +116,23 @@ TEST(MemoryTest, MemoryPoolClearDefault)
 
     EXPECT_EQ(data[0], 1);
     EXPECT_EQ(data[9], 0xF);
+}
+
+TEST(MemoryTest, SingleLinkedList)
+{
+    using namespace Recluse;
+    allocator_t<malloc_strategy_t> allocator;
+    Recluse::single_linked_list<Recluse::uint, Recluse::compare_equal<Recluse::uint>, 
+        allocator_t<malloc_strategy_t>> list(allocator);
+    list.push_front(0);
+    list.push_front(1);
+    list.push_front(2);
+
+    EXPECT_EQ(list.get_current_size(), 3);
+    
+    EXPECT_TRUE(list.contains(2));
+    
+    list.clear();
+    
+    EXPECT_TRUE(list.empty());
 }

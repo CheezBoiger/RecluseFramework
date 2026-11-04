@@ -9,10 +9,10 @@
 namespace Recluse {
 
 
-ResultCode BuddyStrategy::onInitialize(Allocator<BuddyStrategy>* super)
+ResultCode BuddyStrategy::on_initialize(allocator_t<BuddyStrategy>* super)
 {
-    U64 totalSzBytes = super->getTotalSizeBytes();
-    UPtr baseAddr    = super->getBaseAddress();
+    U64 totalSzBytes = super->get_total_size_bytes();
+    UPtr baseAddr    = super->get_base_address();
 
     // Size must be power of 2.
     R_ASSERT(Math::isPowerOf2(totalSzBytes));
@@ -35,7 +35,7 @@ ResultCode BuddyStrategy::onInitialize(Allocator<BuddyStrategy>* super)
 }
 
 
-ResultCode BuddyStrategy::onAllocate(Allocator<BuddyStrategy>* super, Allocation* pOutput, U64 requestSz, U16 alignment)
+ResultCode BuddyStrategy::on_allocate(allocator_t<BuddyStrategy>* super, allocation_t* pOutput, U64 requestSz, U16 alignment)
 {
     R_ASSERT(Math::isPowerOf2(alignment));
     U64 neededSzBytes   = requestSz + (alignment - 1);
@@ -107,7 +107,7 @@ ResultCode BuddyStrategy::onAllocate(Allocator<BuddyStrategy>* super, Allocation
 }
 
 
-ResultCode BuddyStrategy::onFree(Allocator<BuddyStrategy>* super, Allocation* pOutput)
+ResultCode BuddyStrategy::on_free(allocator_t<BuddyStrategy>* super, allocation_t* pOutput)
 {
     if (m_allocatedBlocks.find(pOutput->baseAddress) == m_allocatedBlocks.end()) 
     {
@@ -118,7 +118,7 @@ ResultCode BuddyStrategy::onFree(Allocator<BuddyStrategy>* super, Allocation* pO
     // Get the block allocation using the aligned address.
     const BlockAllocation& blockAllocation = m_allocatedBlocks[pOutput->baseAddress];    
 
-    UPtr baseAddr       = super->getBaseAddress();
+    UPtr baseAddr       = super->get_base_address();
     //U64 szBytes         = pOutput->sizeBytes;
     U32 nthBit          = (U32)ceil(log2(blockAllocation.sizeBytes));
     U32 buddyNumber     = (U32)(blockAllocation.baseAddress / blockAllocation.sizeBytes);
@@ -174,13 +174,13 @@ ResultCode BuddyStrategy::onFree(Allocator<BuddyStrategy>* super, Allocation* pO
 }
 
 
-ResultCode BuddyStrategy::onReset(Allocator<BuddyStrategy>* super)
+ResultCode BuddyStrategy::on_reset(allocator_t<BuddyStrategy>* super)
 {
     return RecluseResult_NoImpl;
 }
 
 
-ResultCode BuddyStrategy::onCleanUp(Allocator<BuddyStrategy>* super)
+ResultCode BuddyStrategy::on_clean_up(allocator_t<BuddyStrategy>* super)
 {
     // Wipe out everything.
     m_freeList.clear();

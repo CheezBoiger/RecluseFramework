@@ -3,8 +3,8 @@
 
 namespace Recluse {
 
-template<typename Key, typename Object>
-class LruCache {
+template<typename key_t, typename data_t>
+class lru_cache {
 public:
     
 private:

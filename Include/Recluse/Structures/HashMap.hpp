@@ -12,7 +12,7 @@
 namespace Recluse {
 
 
-template<typename Key, typename Value, typename Comparator = CompareLess<Key>, typename _Allocator = MallocAllocator>
+template<typename Key, typename Value, typename Comparator = CompareLess<Key>, typename _Allocator = allocator_t<malloc_strategy_t>>
 class HashMap
 {
 private:

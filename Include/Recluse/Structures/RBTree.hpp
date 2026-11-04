@@ -46,7 +46,7 @@ enum RBColor
 //
 // Keep in mind that this Red-Black tree implementation relies on tail recursion to maintain in-place performance.
 // 
-template<typename Type, typename Comparer = CompareLess<Type>, typename TypeEqual = CompareEqual<Type>, typename _Allocator = MallocAllocator>
+template<typename Type, typename Comparer = CompareLess<Type>, typename TypeEqual = CompareEqual<Type>, typename _Allocator = allocator_t<malloc_strategy_t>>
 class RBTree
 {
 private:

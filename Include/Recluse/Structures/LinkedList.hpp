@@ -10,59 +10,107 @@
 namespace Recluse {
 
 
-template<typename T, typename Compare = CompareLess<T>, typename TypeEqual = CompareEqual<T>, typename AllocatorType = MallocAllocator>
-class LinkedList 
+template<typename type_t, typename type_eq_t = compare_equal<type_t>, typename alloc_t = allocator_t<malloc_strategy_t>>
+class single_linked_list
 {
-    struct LinkNodeIterator
+    struct node_t
     {
+        struct node_t*      next;
+        type_t              data;
     };
 
-    typedef T           Type;
-    typedef T*          TypePointer;
-    typedef T&          TypeReference;
-    typedef const T&    ConstantTypeReference;
-    typedef const T*    ConstantTypePointer;
-    typedef Compare     LinkedListCompare;
-
-    typedef struct Node 
+    struct node_iterator_t 
     {
-        struct Node*  next;
-        Type          data;
-    } *PNode;
-
-    typedef Iterator<LinkNodeIterator> Iterator;
-    typedef Iterator*       IteratorPointer;
-    typedef Iterator&       IteratorRefrerence;
-    typedef const Iterator* ConstantIteratorPointer;
-    typedef const Iterator& ConstantIteratorReference;
+        struct node_t* node;
+    };
 
 public:
-    LinkedList()
-        : m_root(nullptr)
-        , m_tail(nullptr)
-        , m_cmp(Compare())
-        , m_equal(TypeEqual())
-        , m_totalNodes(0)
-    { }
 
-    void            pushBack(ConstantTypeReference data);
-    Type            pop();
-    void            get(SizeT idx = 0);
-    Iterator*       find(ConstantTypeReference data);
+    typedef type_t* type_ptr_t;
+    typedef type_t& type_ref_t;
+    typedef const type_t* const_type_ptr_t;
+    typedef const type_t& const_type_ref_t;
 
+    single_linked_list(alloc_t& allocator) : m_num_nodes(0), m_root(nullptr), allocator(allocator) { }
+    ~single_linked_list() { clear(); }
 
-    Iterator       begin();
+    type_t& push_front(const type_t& data) {
+        node_t* node = nullptr;
+        if (!m_root) {
+            m_root = (node_t*)allocator.allocate(sizeof(node_t));
+            m_root->data = data;
+            m_root->next = nullptr;
+            node = m_root;
+        } else {
+            node_t* new_node = (node_t*)allocator.allocate(sizeof(node_t));
+            new_node->data = data;
+            new_node->next = m_root;
+            m_root = new_node;
+            node = m_root;
+        }
+        m_num_nodes++;
+        return node->data;
+    }
 
-    Iterator       end();
+    type_t& push_back(const type_t& data) {
+        node_t* node = nullptr;
+        if (!m_root) {
+            m_root = (node_t*)allocator.allocate(sizeof(node_t));
+            m_root->data = data;
+            m_root->next = nullptr;
+            node = m_root;
+        } else {
+            struct node_t* trav = m_root;
+            while (trav->next) {
+                trav = trav->next;
+            }
+            // We hit the last node.
+            trav->next = (node_t*)allocator.allocate(sizeof(node_t));
+            trav->next->data = data;
+            trav->next->next = nullptr;
+            node = trav->next;
+        }
+        m_num_nodes++;
+        return node->data;
+    }
 
-    SizeT           size() const { return m_totalNodes; }
-    Bool            empty() const { return (size() == 0); }
+    bool contains(const type_t& obj) const {
+        if (empty()) return false;
+        node_t* trav = m_root;
+        while (trav) {
+            if (cmp_eq(trav->data, obj)) return true;
+            trav = trav->next;
+        }
+        return false;
+    }
 
+    void clear() { 
+        node_t* node = m_root;
+        while (node) {
+            node_t* temp = node;
+            node = node->next;
+            allocator.free(temp);
+        }
+        allocator.reset();
+        m_num_nodes = 0;
+        m_root = nullptr;
+    }
+
+    size_t get_current_size() const { return m_num_nodes; }
+    size_t size() const { return get_current_size(); }
+    bool empty() const { return (size() == 0); }
 private:
-    LinkedListCompare   m_cmp;
-    TypeEqual           m_equal;
-    SizeT               m_totalNodes;
-    PNode               m_root;
-    PNode               m_tail;
+    size_t      m_num_nodes;
+    node_t*     m_root;
+    type_eq_t   cmp_eq;
+    alloc_t&    allocator;
+};
+
+template<typename type_t, U32 max_size, typename type_eq_t>
+class circular_linked_list
+{
+public:
+private:
+
 };
 } // Recluse

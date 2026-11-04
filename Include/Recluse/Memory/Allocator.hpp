@@ -15,128 +15,122 @@ class MemoryPool;
 
 
 //! Recluse allocation struct. Contains info of the suballocation for the requested data.
-typedef struct Allocation 
+typedef struct allocation_t 
 {
     UPtr    baseAddress;        //< Base address/ starting address of the allocated object.
     U64     sizeBytes;          //< The size of the allocated memory that represents this object.
-} *PAllocation, &RAllocation;
+} *allocation_ptr_t, &allocation_ref_t;
 
 //! Recluse Allocator class. This is the class that is used for defining multiple allocation
 //! data structures using a provided strategy.
 //! 
 //! Required declarations and implementations for the strategy to work:
 //! 
-//!     onInitialize(Allocator<Strategy>* super)
-//!     onAllocate(Allocator<Strategy>* super, Allocation* output, U64 requestSizeBytes, U16 alignment)
-//!     onFree(Allocator<Strategy>* super, Allocation* input)
-//!     onReset(Allocator<Strategy>* super)
-//!     onRebase(Allocator<Strategy>* super)
-//!     onCleanUp(Allocator<Strategy>* super)
+//!     on_initialize(allocator_t<strategy_t>* super)
+//!     on_allocate(allocator_t<strategy_t>* super, Allocation* output, U64 requestSizeBytes, U16 alignment)
+//!     on_free(allocator_t<strategy_t>* super, Allocation* input)
+//!     on_reset(allocator_t<strategy_t>* super)
+//!     on_rebase(allocator_t<strategy_t>* super, UPtr newAddress, U64 sizeBytes)
+//!     on_clean_up(allocator_t<strategy_t>* super)
 //! 
-template<typename Strategy>
-class Allocator
+template<typename strategy_t>
+class allocator_t
 {
 public:
 
-    Allocator(UPtr basePtr = 0ull, U64 sizeBytes = 0ull) 
+    allocator_t(UPtr basePtr = 0ull, U64 sizeBytes = 0ull) 
         : m_totalSizeBytes(sizeBytes)
-        , m_pMemoryBaseAddr(basePtr)
-        , m_initialized(false) { }
+        , m_pMemoryBaseAddr(basePtr) { }
 
     //! Allocator mem size and page size (usually 4kb). 
     void initialize(UPtr pBasePtr, U64 sizeBytes) 
     {
         m_totalSizeBytes    = sizeBytes;
         m_pMemoryBaseAddr   = pBasePtr;
-        ResultCode result = m_strategy.onInitialize(this);
-        if (result == RecluseResult_Ok)
-            m_initialized = true;
-        setLastError(result);
+        ResultCode result = m_strategy.on_initialize(this);
+        set_last_error(result);
     }
 
     //! Allocation requirements.
-    UPtr allocate(U64 requestSz, U16 alignment) 
+    void* allocate(U64 requestSz, U16 alignment = 1) 
     {
-        Allocation allocation = { };
-        ResultCode err = m_strategy.onAllocate(this, &allocation, requestSz, alignment);
-        setLastError(err);
-        return allocation.baseAddress;
+        allocation_t allocation = { };
+        ResultCode err = m_strategy.on_allocate(this, &allocation, requestSz, alignment);
+        set_last_error(err);
+        return (void*)allocation.baseAddress;
     }
 
-    void free(UPtr ptr) 
+    void free(void* ptr) 
     {
-        Allocation alloc = { };
-        alloc.baseAddress = ptr;
+        allocation_t alloc = { };
+        alloc.baseAddress = (UPtr)ptr;
         alloc.sizeBytes = ~0;
-        ResultCode err = m_strategy.onFree(this, &alloc);
-        setLastError(err);
+        ResultCode err = m_strategy.on_free(this, &alloc);
+        set_last_error(err);
     }
 
 
     // Reset the allocator. This is more colloquially known as Clear().
     void reset() 
     {
-        ResultCode result = m_strategy.onReset(this);
-        setLastError(result);
+        ResultCode result = m_strategy.on_reset(this);
+        set_last_error(result);
     }
 
     void cleanUp() 
     {
-        ResultCode result = m_strategy.onCleanUp(this);
+        ResultCode result = m_strategy.on_clean_up(this);
         m_totalSizeBytes    = 0;
         m_pMemoryBaseAddr   = 0ull;
         
-        setLastError(result);
-        if (result == RecluseResult_Ok)
-            m_initialized = false;
+        set_last_error(result);
     }
 
     ResultCode rebase(UPtr newAddress, U64 sizeBytes)
     {
-        if (!m_initialized)
+        if (!is_initialized())
         {
-            setLastError(RecluseResult_Failed);
-            return getLastError();
+            set_last_error(RecluseResult_Failed);
+            return get_last_error();
         }
-        ResultCode result = m_strategy.onRebase(this, newAddress, sizeBytes);
+        ResultCode result = m_strategy.on_rebase(this, newAddress, sizeBytes);
         if (result == RecluseResult_Ok)
         {
             // allocator is rebased.
             m_totalSizeBytes = sizeBytes;
             m_pMemoryBaseAddr = newAddress;
         }
-        setLastError(result);
+        set_last_error(result);
         return result;
     }
 
-    UPtr getBaseAddress() const { return m_pMemoryBaseAddr; }
-    U64 getTotalSizeBytes() const { return m_totalSizeBytes; }
-    ResultCode getLastError() const { return m_lastError; }
+    UPtr get_base_address() const { return m_pMemoryBaseAddr; }
+    U64 get_total_size_bytes() const { return m_totalSizeBytes; }
+    ResultCode get_last_error() const { return m_lastError; }
+    bool is_initialized() const { return (m_pMemoryBaseAddr != 0ull); }
 
 private:
     // A readable last error function, it is not really needed unless you manually override the last error.
-    void setLastError(ResultCode err) { m_lastError = err; }
-    Strategy m_strategy;
-
+    void set_last_error(ResultCode err) { m_lastError = err; }
     U64     m_totalSizeBytes;
     UPtr    m_pMemoryBaseAddr;
     ResultCode m_lastError = RecluseResult_Ok;
-    Bool    m_initialized;
+    strategy_t m_strategy;
 };
 
 
-class MallocAllocator
+class malloc_strategy_t
 {
 public:
-    MallocAllocator() { }
-    virtual ~MallocAllocator() { }
+    malloc_strategy_t() { }
+    ~malloc_strategy_t() { }
 
-    ResultCode onInitialize()
+    ResultCode on_initialize(allocator_t<malloc_strategy_t>* super)
     { 
         return RecluseResult_Ok; 
     }
 
-    ResultCode onAllocate(Allocation* pOutput, U64 requestSz, U16 alignment)
+    ResultCode on_allocate(allocator_t<malloc_strategy_t>* super, allocation_t* pOutput, U64 requestSz, U16 alignment = 1)
     {
         U64 offset = alignment - 1 + sizeof(void*);
         U64 neededSzBytes = requestSz + offset;
@@ -148,15 +142,16 @@ public:
         return RecluseResult_Ok;
     }
 
-    ResultCode onFree(Allocation* pOutput)
+    ResultCode on_free(allocator_t<malloc_strategy_t>* super, allocation_t* pOutput)
     {
         void** ptrr = (void**)pOutput->baseAddress;
         ::free(ptrr[-1]);
         return RecluseResult_Ok;
     }
 
-    ResultCode onReset() { return RecluseResult_Ok; }
-    ResultCode onCleanUp() { return RecluseResult_Ok; }
+    ResultCode on_rebase(allocator_t<malloc_strategy_t>* super, UPtr newAddress, U64 sizeBytes) { return RecluseResult_Ok; }
+    ResultCode on_reset(allocator_t<malloc_strategy_t>* super) { return RecluseResult_Ok; }
+    ResultCode on_clean_up(allocator_t<malloc_strategy_t>* super) { return RecluseResult_Ok; }
 };
 } // Recluse
 
@@ -166,38 +161,38 @@ public:
 // ex. 
 //          Object* pObj = new (allocator) Object();
 //
-template<typename Strategy>
-void*   operator new (size_t sizeBytes, Recluse::Allocator<Strategy>* alloc)
+template<typename strategy_t>
+void*   operator new (size_t sizeBytes, Recluse::allocator_t<strategy_t>* alloc)
 {
     R_ASSERT(alloc != NULL);
-    return (void*)alloc->allocate(sizeBytes, static_cast<Recluse::u16>(Recluse::pointerSizeBytes()));
+    return alloc->allocate(sizeBytes, static_cast<Recluse::u16>(Recluse::pointerSizeBytes()));
 }
 
-template<typename Strategy>
-void* operator new[] (size_t bytes, Recluse::Allocator<Strategy>* alloc)
+template<typename strategy_t>
+void* operator new[] (size_t bytes, Recluse::allocator_t<strategy_t>* alloc)
 {
     R_ASSERT(alloc != NULL);
-    return (void*)alloc->allocate(bytes, static_cast<Recluse::u16>(Recluse::pointerSizeBytes()));
+    return alloc->allocate(bytes, static_cast<Recluse::u16>(Recluse::pointerSizeBytes()));
 }
 
 // Operator overload for deleting allocated pointers.
 // This is a helpful function, instead of having to all individually the object allocator, and performing a bunch of
 // stuff...
 //
-template<typename Strategy>
-void    operator delete (void* ptr, Recluse::Allocator<Strategy>* alloc)
+template<typename strategy_t>
+void    operator delete (void* ptr, Recluse::allocator_t<strategy_t>* alloc)
 {
     R_ASSERT(alloc != NULL);
 
-    alloc->free((Recluse::UPtr)ptr);
+    alloc->free(ptr);
 
-    R_DEBUG_WRAP(Recluse::ResultCode err = alloc->getLastError());
+    R_DEBUG_WRAP(Recluse::ResultCode err = alloc->get_last_error());
     R_DEBUG_WRAP(R_ASSERT(err == Recluse::RecluseResult_Ok));
 }
 
-template<typename Strategy>
-void    operator delete[] (void* ptr, Recluse::Allocator<Strategy>* alloc)
+template<typename strategy_t>
+void    operator delete[] (void* ptr, Recluse::allocator_t<strategy_t>* alloc)
 {
-    alloc->free((Recluse::UPtr)ptr);
+    alloc->free(ptr);
 }
 #endif // RECLUSE_ALLOCATOR_HPP

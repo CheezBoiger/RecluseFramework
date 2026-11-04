@@ -18,18 +18,18 @@ public:
     LinearStrategy()
         : m_top(0ull) { }
 
-    ResultCode onInitialize(Allocator<LinearStrategy>* super)
+    ResultCode on_initialize(allocator_t<LinearStrategy>* super)
     {
-        m_top = super->getBaseAddress();
+        m_top = super->get_base_address();
         return RecluseResult_Ok;
     }
 
-    ResultCode onAllocate(Allocator<LinearStrategy>* super, Allocation* pOutput, U64 requestSz, U16 alignment)
+    ResultCode on_allocate(allocator_t<LinearStrategy>* super, allocation_t* pOutput, U64 requestSz, U16 alignment)
     {
         R_ASSERT(Math::isPowerOf2(alignment));
         UPtr neededSzBytes   = requestSz + alignOffset(m_top, alignment);
-        U64 totalSzBytes     = super->getTotalSizeBytes();
-        UPtr szAddr          = super->getBaseAddress() + totalSzBytes;
+        U64 totalSzBytes     = super->get_total_size_bytes();
+        UPtr szAddr          = super->get_base_address() + totalSzBytes;
         UPtr endAddr         = m_top + neededSzBytes;
     
         if (endAddr > szAddr) 
@@ -49,28 +49,27 @@ public:
         return m_top;
     }
 
-    ResultCode onReset(Allocator<LinearStrategy>* super)
+    ResultCode on_reset(allocator_t<LinearStrategy>* super)
     { 
-        m_top = super->getBaseAddress();
+        m_top = super->get_base_address();
         return RecluseResult_Ok;
     }
 
-    ResultCode onCleanUp(Allocator<LinearStrategy>* super)
+    ResultCode on_clean_up(allocator_t<LinearStrategy>* super)
     {   
         // Nothing to clean
         return RecluseResult_Ok;
     }
 
-    ResultCode onFree(Allocator<LinearStrategy>* super, Allocation* pOutput)
+    ResultCode on_free(allocator_t<LinearStrategy>* super, allocation_t* pOutput)
     {
-        R_ASSERT_FORMAT(false, "Linear allocator doesn't allow freeing!");
         return RecluseResult_NoImpl;
     }
 
-    ResultCode onRebase(Allocator<LinearStrategy>* super, UPtr newAddress, U64 sizeBytes)
+    ResultCode on_rebase(allocator_t<LinearStrategy>* super, UPtr newAddress, U64 sizeBytes)
     {
         // super still holds the original base address, so get the offset of it.
-        UPtr offset = m_top - super->getBaseAddress();
+        UPtr offset = m_top - super->get_base_address();
 
         // Should be the minimum between these two, especially if the new size is now smaller.
         offset = Math::minimum((U64)offset, sizeBytes);
@@ -83,5 +82,5 @@ private:
     UPtr m_top;
 };
 
-typedef Allocator<LinearStrategy> LinearAllocator;
+typedef allocator_t<LinearStrategy> LinearAllocator;
 } // Recluse

@@ -32,14 +32,14 @@ public:
     // Allocate and cast to Type. 
     // \param arrayCount The number of Type objects to allocate as an array. 1 is default. Should not be 0.
     template<typename Type>
-    Type* allocate(U32 arrayCount = 1u, U16 alignment = 1u)
+    Type* allocateType(U32 arrayCount = 1u, U16 alignment = 1u)
     {
         R_ASSERT_FORMAT(arrayCount > 0, "Incorrect size passed to allocate.");
         if (arrayCount == 0) return nullptr;
         Type* ptr = (Type*)allocator->allocate(sizeof(Type) * arrayCount, alignment);
         if constexpr (dynamic)
         {
-            while (allocator->getLastError() == RecluseResult_OutOfMemory)
+            while (allocator->get_last_error() == RecluseResult_OutOfMemory)
             {
                 // Resize with double to original, plus the requested size.
                 Bool success = resize(static_cast<uint>(memArena.getTotalSizeBytes() * 2 + sizeof(Type)) * arrayCount, static_cast<uint>(memArena.getPageSizeBytes()));
@@ -50,13 +50,13 @@ public:
         return ptr;
     }
 
-    void* allocateRaw(UPtr sizeBytes, U16 alignment = 1u)
+    void* allocate(UPtr sizeBytes, U16 alignment = 1u)
     {
         R_ASSERT(alignment > 0 && sizeBytes > 0);
         void* ptr = (void*)allocator->allocate(sizeBytes, alignment);
         if constexpr (dynamic)
         {
-            while (allocator->getLastError() == RecluseResult_OutOfMemory)
+            while (allocator->get_last_error() == RecluseResult_OutOfMemory)
             {
                 // Resize with double to original, plus the requested size.
                 Bool success = resize(static_cast<uint>(memArena.getTotalSizeBytes() * 2 + sizeBytes), static_cast<uint>(memArena.getPageSizeBytes()));
@@ -69,7 +69,7 @@ public:
 
     void free(void* ptr)
     {
-        allocator->free((UPtr)ptr);
+        allocator->free(ptr);
     }
 
     void clear()
@@ -131,18 +131,18 @@ public:
         // Allocate and cast to Type. 
     // \param arrayCount The number of Type objects to allocate as an array. 1 is default. Should not be 0.
     template<typename Type>
-    Type* allocate(U32 arrayCount = 1u, U16 alignment = 1u)
+    Type* allocateType(U32 arrayCount = 1u, U16 alignment = 1u)
     {
         R_ASSERT_FORMAT(arrayCount > 0, "Incorrect size passed to allocate.");
         if (arrayCount == 0) return nullptr;
-        Type* ptr = (Type*)scratchMemory.allocateRaw(sizeof(Type) * arrayCount, alignment);
+        Type* ptr = (Type*)scratchMemory.allocate(sizeof(Type) * arrayCount, alignment);
         return ptr;
     }
 
-    void* allocateRaw(UPtr sizeBytes, U16 alignment = 1u)
+    void* allocate(UPtr sizeBytes, U16 alignment = 1u)
     {
         R_ASSERT(alignment > 0 && sizeBytes > 0);
-        void* ptr = (void*)scratchMemory.allocateRaw(sizeBytes, alignment);
+        void* ptr = (void*)scratchMemory.allocate(sizeBytes, alignment);
         return ptr;
     }
 
@@ -156,6 +156,10 @@ public:
         scratchMemory.clear();
     }
 
+    void reset() {
+        clear();
+    }
+
     U32 getTotalAllocations() const 
     {
         return 0;
@@ -165,6 +169,7 @@ public:
     {
         return scratchMemory.getBaseAddress();
     }
+
 private:
     ArenaAllocator<1024, false, 0> scratchMemory;
 };
