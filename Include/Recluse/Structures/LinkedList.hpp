@@ -106,6 +106,13 @@ private:
     alloc_t&    allocator;
 };
 
+template<typename type_t, typename type_eq_t = compare_equal<type_t>, typename alloc_t = allocator_t<malloc_strategy_t>>
+class double_linked_list
+{
+public:
+private:
+};
+
 template<typename type_t, U32 max_size, typename type_eq_t>
 class circular_linked_list
 {

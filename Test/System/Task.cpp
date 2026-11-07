@@ -129,7 +129,8 @@ TEST(Task, ThreadPoolTest)
 
 TEST(StructureTest, TestFixedMap)
 {
-    fixed_unordered_map<int, char, 8> stuff;
+    allocator_t<malloc_strategy_t> allocator;
+    fixed_unordered_map<int, char, 8> stuff(allocator);
     stuff[1] = 'c';
     stuff[2] = 'd';
     stuff[1] = 's';
@@ -148,7 +149,8 @@ TEST(StructureTest, TestFixedMap)
 
 TEST(StructureTest, FixedMapBig)
 {
-    fixed_unordered_map<int, std::string, 500> little;
+    allocator_t<malloc_strategy_t> allocator;
+    fixed_unordered_map<int, std::string, 500> little(allocator);
     
     for (uint i = 0; i < 100; ++i)
     {

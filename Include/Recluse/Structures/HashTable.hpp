@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Recluse/Types.hpp"
+#include <Recluse/Memory/Allocator.hpp>
 
 namespace Recluse {
 
@@ -34,7 +35,8 @@ private:
 // Fixed unordered map is a cache friendly map structure that is intended to stay with 
 // a constant sized table, and utilize open addressing to store collisions. It is best to use
 // for small data storage and caching, not intended for scaling.
-template<typename _key, typename _value, size_t fixed_size, typename _hash = std::hash<_key>>
+template<typename _key, typename _value, size_t fixed_size, typename _hash = std::hash<_key>,
+    typename _allocator = allocator_t<malloc_strategy_t>>
 class fixed_unordered_map
 {
 public:
@@ -96,16 +98,20 @@ public:
 
     typedef const iterator const_iterator;
 
-    fixed_unordered_map(size_t new_size = fixed_size) 
-        : max_size(new_size) {
-        container = new _key_value_pair[max_size];    
+    fixed_unordered_map(_allocator& allocator, size_t new_size = fixed_size) 
+        : max_size(new_size), allocator(allocator) {
+        container = (_key_value_pair*)allocator.allocate(sizeof(_key_value_pair) * max_size);
+        new (container) _key_value_pair[max_size];
     }
 
     fixed_unordered_map(const fixed_unordered_map& map) { }
     fixed_unordered_map(fixed_unordered_map&& map) { }
 
     ~fixed_unordered_map() {
-        delete[] container;
+        for (size_t i = 0; i < max_size; ++i) {
+            container[i].~_key_value_pair();
+        }
+        allocator.free(container);
     }
 
     fixed_unordered_map& operator=(const fixed_unordered_map& map) const { return *this; }
@@ -161,5 +167,6 @@ private:
     _hash _hasher;
     _key_value_pair* container;
     size_t max_size;
+    _allocator& allocator;
 }; 
 } // Recluse

@@ -39,16 +39,19 @@ class allocator_t
 public:
 
     allocator_t(UPtr basePtr = 0ull, U64 sizeBytes = 0ull) 
-        : m_totalSizeBytes(sizeBytes)
-        , m_pMemoryBaseAddr(basePtr) { }
+        : m_totalSizeBytes(0ull)
+        , m_pMemoryBaseAddr(0ull) { initialize(basePtr, sizeBytes); }
 
     //! Allocator mem size and page size (usually 4kb). 
     void initialize(UPtr pBasePtr, U64 sizeBytes) 
     {
-        m_totalSizeBytes    = sizeBytes;
-        m_pMemoryBaseAddr   = pBasePtr;
-        ResultCode result = m_strategy.on_initialize(this);
-        set_last_error(result);
+        if ((sizeBytes == 0 || pBasePtr == 0)) return;
+        if (!is_initialized()) {
+            m_totalSizeBytes    = sizeBytes;
+            m_pMemoryBaseAddr   = pBasePtr;
+            ResultCode result = m_strategy.on_initialize(this);
+            set_last_error(result);
+        }
     }
 
     //! Allocation requirements.
@@ -153,6 +156,8 @@ public:
     ResultCode on_reset(allocator_t<malloc_strategy_t>* super) { return RecluseResult_Ok; }
     ResultCode on_clean_up(allocator_t<malloc_strategy_t>* super) { return RecluseResult_Ok; }
 };
+
+typedef allocator_t<malloc_strategy_t> malloc_allocator_t;
 } // Recluse
 
 

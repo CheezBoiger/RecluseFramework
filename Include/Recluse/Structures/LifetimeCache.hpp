@@ -17,7 +17,7 @@ namespace Recluse {
 // resources are tagged to the recent tick, and pushed to the top of the list, which will then sort the oldest
 // to the bottom. Any untagged resources, are left with the last tick they were accessed with, to which the last
 // resource is cleaned up first.
-template<typename IdentificationKey, typename Object, typename AllocatorType = MallocAllocator>
+template<typename IdentificationKey, typename Object, typename AllocatorType = malloc_allocator_t>
 class LifetimeCache
 {
     // Lifetime node holds onto the data, as well as the key and age.
@@ -41,7 +41,7 @@ class LifetimeCache
     };
 public:
 
-    LifetimeCache(const AllocatorType& allocator = AllocatorType()) 
+    LifetimeCache(AllocatorType& allocator) 
         : m_root(nullptr)
         , m_tail(nullptr)
         , m_tick(0)
@@ -221,7 +221,7 @@ private:
     // Map cache, used for O(1) access. Only holds onto weak references of the node.
     // Actual data is stored in linked list.
     std::unordered_map<IdentificationKey, LifetimeNode*> m_cacheMap;
-    AllocatorType   m_allocator;
+    AllocatorType&  m_allocator;
     // The link list data structure. Houses the actual node and data associated. Has poor cache locality,
     // but might not be totally bad since we aren't iterating through all resources sequentially. Still though,
     // it might be worth exploring an array type of data structure.
