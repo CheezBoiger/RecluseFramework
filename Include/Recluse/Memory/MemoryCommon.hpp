@@ -83,4 +83,19 @@ static U32 removeBitMask(U32 value, U32 mask)
 {
     return value & (~mask);
 }
+
+static constexpr size_t megabytes(size_t megabytes)
+{
+    return R_MB(megabytes);
+}
+
+static constexpr size_t kilobytes(size_t kilobytes)
+{
+    return R_KB(kilobytes);
+}
+
+static constexpr size_t gigabytes(size_t gigabytes)
+{
+    return R_GB(gigabytes);
+}
 } // Recluse

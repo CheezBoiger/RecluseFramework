@@ -55,11 +55,12 @@ public:
     };
 
     typedef fixed_unordered_map* _storage_ptr;
+    typedef const _storage_ptr const_storage_ptr;
 
     struct iterator
     {
     private:
-        _storage_ptr storage;
+        const_storage_ptr storage;
         size_t index;
         void skip_if_invalid() {
             if (!storage) return;
@@ -67,7 +68,7 @@ public:
                 ++index;
         }
     public:
-        iterator(_storage_ptr storage, size_t index)
+        iterator(const_storage_ptr storage, size_t index)
             : storage(storage), index(index) { skip_if_invalid(); }
 
         const_value_reference operator*() const { return storage->container[index].value; }
@@ -99,7 +100,7 @@ public:
     typedef const iterator const_iterator;
 
     fixed_unordered_map(_allocator& allocator, size_t new_size = fixed_size) 
-        : max_size(new_size), allocator(allocator) {
+        : max_size(new_size), allocator(allocator), m_entrysCount(0) {
         container = (_key_value_pair*)allocator.allocate(sizeof(_key_value_pair) * max_size);
         new (container) _key_value_pair[max_size];
     }
@@ -124,6 +125,7 @@ public:
             if (!container[index].isUsed) {
                 container[index].key = key;
                 container[index].isUsed = true;
+                ++m_entrysCount;
                 return container[index].value;
             }
             if (container[index].isUsed && (container[index].key == container[index].key)) {
@@ -132,7 +134,27 @@ public:
         } while (index != start_index);
         return container[index].value;
     }
+
     const _value& operator[](const _key& key) const;
+
+    iterator insert(const _key& key, const _value& value) {
+        size_t start_index = _hasher(key) % max_size;
+        size_t index = start_index;
+        do {
+            if (!container[index].isUsed) {
+                container[index].key = key;
+                container[index].value = value;
+                container[index].isUsed = true;
+                ++m_entrysCount;
+                return iterator(this, index);
+            }
+            if (container[index].isUsed && (container[index].key == container[index].key)) {
+                container[index].value = value;
+                return iterator(this, index);
+            }
+        } while (index != start_index);
+        return end();
+    }
 
     iterator find(const _key& key) {
         if (max_size == 0) return end();
@@ -163,9 +185,12 @@ public:
     const_iterator begin() { return iterator(this, 0); }
     const_iterator end() { return iterator(this, max_size); }
     
+    size_t size() const { return m_entrysCount; }
+    
 private:
     _hash _hasher;
     _key_value_pair* container;
+    size_t m_entrysCount;
     size_t max_size;
     _allocator& allocator;
 }; 

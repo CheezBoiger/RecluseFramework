@@ -19,9 +19,15 @@ class single_linked_list
         type_t              data;
     };
 
-    struct node_iterator_t 
-    {
-        struct node_t* node;
+    struct iterator {
+    private:
+        node_t* current;
+    public:
+        iterator(node_t* node) : current(node) {}
+        type_t& operator*() { return current->data; }
+        iterator& operator++() { current = current->next; return *this; }
+        bool operator!=(const iterator& other) const { return current != other.current; }
+        bool operator==(const iterator& other) const { return current == other.current; }
     };
 
 public:
@@ -34,6 +40,8 @@ public:
     single_linked_list(alloc_t& allocator) : m_num_nodes(0), m_root(nullptr), allocator(allocator) { }
     ~single_linked_list() { clear(); }
 
+    // Pushes a new node to the front of the list.
+    // Returns a reference to the data of the node that was pushed.
     type_t& push_front(const type_t& data) {
         node_t* node = nullptr;
         if (!m_root) {
@@ -52,6 +60,7 @@ public:
         return node->data;
     }
 
+    // Pushes a new node to the back of the list.
     type_t& push_back(const type_t& data) {
         node_t* node = nullptr;
         if (!m_root) {
@@ -84,6 +93,43 @@ public:
         return false;
     }
 
+    bool remove(const type_t& obj) {
+        if (empty()) return false;
+        node_t* trav = m_root;
+        node_t* prev = nullptr;
+        while (trav) {
+            if (cmp_eq(trav->data, obj)) {
+                if (!prev) {
+                    // We are at the root.
+                    m_root = trav->next;
+                }
+                else {
+                    prev->next = trav->next;
+                }
+                allocator.free(trav);
+                --m_num_nodes;
+                return true;
+            }
+            prev = trav;
+            trav = trav->next;
+        }
+        return false;
+    }
+
+    iterator at(size_t idx) const {
+        if (idx >= m_num_nodes) return end();
+        node_t* node = m_root;
+        size_t i = 0;
+        while (i != idx) {
+            node = node->next;
+        }
+        return iterator(node);
+    }
+
+    iterator operator[](size_t idx) const {
+        return at(idx);
+    }
+
     void clear() { 
         node_t* node = m_root;
         while (node) {
@@ -99,6 +145,9 @@ public:
     size_t get_current_size() const { return m_num_nodes; }
     size_t size() const { return get_current_size(); }
     bool empty() const { return (size() == 0); }
+    iterator begin() const { return iterator(m_root); }
+    iterator end() const { return iterator(nullptr); }
+
 private:
     size_t      m_num_nodes;
     node_t*     m_root;

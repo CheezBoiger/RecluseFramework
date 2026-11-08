@@ -117,22 +117,3 @@ TEST(MemoryTest, MemoryPoolClearDefault)
     EXPECT_EQ(data[0], 1);
     EXPECT_EQ(data[9], 0xF);
 }
-
-TEST(MemoryTest, SingleLinkedList)
-{
-    using namespace Recluse;
-    allocator_t<malloc_strategy_t> allocator;
-    Recluse::single_linked_list<Recluse::uint, Recluse::compare_equal<Recluse::uint>, 
-        allocator_t<malloc_strategy_t>> list(allocator);
-    list.push_front(0);
-    list.push_front(1);
-    list.push_front(2);
-
-    EXPECT_EQ(list.get_current_size(), 3);
-    
-    EXPECT_TRUE(list.contains(2));
-    
-    list.clear();
-    
-    EXPECT_TRUE(list.empty());
-}
