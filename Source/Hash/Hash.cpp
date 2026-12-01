@@ -84,7 +84,7 @@ Hash64 combineHash64(Hash64 seed, Hash64 h)
 }
 
 
-Hash32 combineHash32(Hash32 seed, Hash64 h)
+Hash32 combineHash32(Hash32 seed, Hash32 h)
 {
     return (Hash32)combineHash64((Hash64)seed, (Hash64)h);
 }
