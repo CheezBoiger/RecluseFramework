@@ -144,13 +144,13 @@ public:
     // Refers to a resource in the cache.
     // Call this function first, before insert() to ensure we aren't creating 
     // duplicates.
-    Object* refer(IdentificationKey key)
+    Object& refer(IdentificationKey key)
     {
         auto it = m_cacheMap.find(key);
         if (it != m_cacheMap.end())
         {
             pushFront(it->second);
-            return &(it->second->data);
+            return it->second->data;
         }
         return nullptr;
     }
@@ -158,7 +158,7 @@ public:
     // Inserts a new object into this container. Note that this will
     // blindly create a new resource in this container, so be sure to 
     // call refer() first, before inserting.
-    Object* insert(IdentificationKey key, Object&& data)
+    Object& insert(IdentificationKey key, Object&& data)
     {
         // We need to create a new entry.
         LifetimeNode* node = new (&m_allocator) LifetimeNode(key);
@@ -179,7 +179,7 @@ public:
         m_cacheMap.insert(std::make_pair(key, node));
         m_nodes += 1;
         pushFront(node);
-        return &(m_cacheMap[key]->data);
+        return m_cacheMap[key]->data;
     }
 
     // Check if the cache is empty, no existing nodes in this container.
