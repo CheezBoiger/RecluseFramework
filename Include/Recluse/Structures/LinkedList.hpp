@@ -10,7 +10,8 @@
 namespace Recluse {
 
 
-template<typename type_t, typename type_eq_t = compare_equal<type_t>, typename alloc_t = allocator_t<malloc_strategy_t>>
+template<typename type_t, typename type_eq_t = compare_equal<type_t>, typename alloc_t = allocator_t<malloc_strategy_t>,
+    typename alloc_storage = alloc_t&>
 class single_linked_list
 {
     struct node_t
@@ -37,8 +38,44 @@ public:
     typedef const type_t* const_type_ptr_t;
     typedef const type_t& const_type_ref_t;
 
-    single_linked_list(alloc_t& allocator) : m_num_nodes(0), m_root(nullptr), allocator(allocator) { }
+    single_linked_list(alloc_t& allocator = alloc_t()) 
+        : m_num_nodes(0)
+        , m_root(nullptr)
+        , allocator(allocator) { }
     ~single_linked_list() { clear(); }
+
+    single_linked_list(const single_linked_list& other) {
+        if (!other.empty()) {
+            for (iterator it = other.begin(); it != other.end(); ++it) {
+                push_back(*it);
+            }
+        }
+    }
+
+    single_linked_list& operator=(const single_linked_list& other) {
+        if (!other.empty()) {
+            for (iterator it = other.begin(); it != other.end(); ++it) {
+                push_back(*it);
+            }
+        }
+        return (*this);
+    }
+
+    single_linked_list(single_linked_list&& other)
+        : m_num_nodes(other.m_num_nodes)
+        , m_root(other.m_root)
+        , allocator(std::move(other.allocator)) {
+        other.m_num_nodes = 0;
+        other.m_root = nullptr;
+        other.allocator = {};
+    }
+
+    single_linked_list& operator=(single_linked_list&& other) {
+        m_root = other.m_root;
+        m_num_nodes = other.m_num_nodes;
+        allocator = std::move(other.allocator);
+        return (*this);
+    }
 
     // Pushes a new node to the front of the list.
     // Returns a reference to the data of the node that was pushed.
@@ -152,7 +189,7 @@ private:
     size_t      m_num_nodes;
     node_t*     m_root;
     type_eq_t   cmp_eq;
-    alloc_t&    allocator;
+    alloc_storage allocator;
 };
 
 template<typename type_t, typename type_eq_t = compare_equal<type_t>, typename alloc_t = allocator_t<malloc_strategy_t>>

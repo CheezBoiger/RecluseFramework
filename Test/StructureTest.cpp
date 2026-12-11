@@ -28,7 +28,7 @@ TEST(StructureTest, TestFixedMap)
 TEST(StructureTest, FixedMapBig)
 {
     allocator_t<malloc_strategy_t> allocator;
-    fixed_unordered_map<int, std::string, 500> little(allocator);
+    fixed_unordered_map<int, std::string, 500, true, std::hash<int>, allocator_t<malloc_strategy_t>> little;
     
     for (uint i = 0; i < 100; ++i)
     {
@@ -48,7 +48,7 @@ TEST(StructureTest, SingleLinkedList)
     using namespace Recluse;
     allocator_t<malloc_strategy_t> allocator;
     Recluse::single_linked_list<Recluse::uint, Recluse::compare_equal<Recluse::uint>, 
-        allocator_t<malloc_strategy_t>> list(allocator);
+        allocator_t<malloc_strategy_t>, allocator_t<malloc_strategy_t>&> list(allocator);
     list.push_front(0);
     list.push_front(1);
     list.push_front(2);

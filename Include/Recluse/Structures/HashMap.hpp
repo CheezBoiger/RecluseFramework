@@ -12,52 +12,52 @@
 namespace Recluse {
 
 
-template<typename Key, typename Value, typename Comparator = CompareLess<Key>, typename _Allocator = allocator_t<malloc_strategy_t>>
-class HashMap
+template<typename key_t, typename value_t, typename comparator = CompareLess<key_t>, typename allocator_type = allocator_t<malloc_strategy_t>>
+class hash_map
 {
 private:
-    struct Pair
+    struct pair_t
     {
-        Key     key;
-        Value   value;
+        key_t     key;
+        value_t   value;
     };
 
-    struct PairCompare
+    struct pair_compare
     {
-        Bool operator() (const Pair& lh, const Pair& rh) const 
+        Bool operator() (const pair_t& lh, const pair_t& rh) const 
         {
             return lh.key <= rh.key;
         }
     };
 
 
-    struct PairEqual
+    struct pair_eq_t
     {
-        Bool operator() (const Pair& lh, const Pair& rh) const
+        Bool operator() (const pair_t& lh, const pair_t& rh) const
         {
             return (lh.key == rh.key) && (lh.value == rh.value);
         }
     };
 public:
 
-    typedef Key&                    KeyReference;
-    typedef const Key&              ConstantKeyReference;
-    typedef Value&                  ValueReference;
-    typedef const Value&            ConstantValueReference;
+    typedef key_t&                    key_ref_t;
+    typedef const key_t&              const_key_ref_t;
+    typedef value_t&                  value_ref_t;
+    typedef const value_t&            const_value_ref_t;
 
     HashMap() {}
 
-    void        insert(ConstantKeyReference key, ConstantValueReference value);
-    void        remove(ConstantKeyReference key, ConstantValueReference value);
+    void        insert(const_key_ref_t key, const_value_ref_t value);
+    void        remove(const_key_ref_t key, const_value_ref_t value);
 
-    void        lookup(ConstantKeyReference key);
+    void        lookup(const_key_ref_t key);
 private:
 
     SizeT       m_totalSize;
     SizeT       m_numObjects;
 
-    _Allocator  m_allocator;
-    Comparator  m_compare;
+    allocator_type  m_allocator;
+    comparator  m_compare;
 
     // Table with pairs.
     RBTree<Pair, PairCompare, PairEqual>* m_table;

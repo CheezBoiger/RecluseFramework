@@ -38,14 +38,18 @@ class allocator_t
 {
 public:
 
-    allocator_t(UPtr basePtr = 0ull, U64 sizeBytes = 0ull) 
+    allocator_t(bool independent = false, UPtr basePtr = 0ull, U64 sizeBytes = 0ull) 
         : m_totalSizeBytes(0ull)
+        , m_independentAllocation(independent)
         , m_pMemoryBaseAddr(0ull) { initialize(basePtr, sizeBytes); }
 
     //! Allocator mem size and page size (usually 4kb). 
     void initialize(UPtr pBasePtr, U64 sizeBytes) 
     {
-        if ((sizeBytes == 0 || pBasePtr == 0)) return;
+        if (sizeBytes == 0) return;
+
+        if (is_independent_alloc()) pBasePtr = reinterpret_cast<UPtr>(malloc(sizeBytes));
+
         if (!is_initialized()) {
             m_totalSizeBytes    = sizeBytes;
             m_pMemoryBaseAddr   = pBasePtr;
@@ -83,9 +87,12 @@ public:
     void cleanUp() 
     {
         ResultCode result = m_strategy.on_clean_up(this);
+
+        if (is_independent_alloc()) free((void*)m_pMemoryBaseAddr);
+
         m_totalSizeBytes    = 0;
         m_pMemoryBaseAddr   = 0ull;
-        
+        m_independentAllocation = false;
         set_last_error(result);
     }
 
@@ -100,6 +107,8 @@ public:
         if (result == RecluseResult_Ok)
         {
             // allocator is rebased.
+            // Check if this allocator was independently alloc'ed. Should be destroyed before rebasing.
+            if (is_independent_alloc()) { free((void*)m_pMemoryBaseAddr); m_independentAllocation = false; }
             m_totalSizeBytes = sizeBytes;
             m_pMemoryBaseAddr = newAddress;
         }
@@ -111,6 +120,7 @@ public:
     U64 get_total_size_bytes() const { return m_totalSizeBytes; }
     ResultCode get_last_error() const { return m_lastError; }
     bool is_initialized() const { return (m_pMemoryBaseAddr != 0ull); }
+    bool is_independent_alloc() const { return m_independentAllocation; }
 
 private:
     // A readable last error function, it is not really needed unless you manually override the last error.
@@ -118,6 +128,8 @@ private:
     U64     m_totalSizeBytes;
     UPtr    m_pMemoryBaseAddr;
     ResultCode m_lastError = RecluseResult_Ok;
+    Bool    m_independentAllocation;
+    
     strategy_t m_strategy;
 };
 
