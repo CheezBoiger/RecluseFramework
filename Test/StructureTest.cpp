@@ -2,6 +2,7 @@
 #include <Recluse/Structures/LinkedList.hpp>
 #include <Recluse/Structures/HashTable.hpp>
 #include <Recluse/Structures/RBTree.hpp>
+#include <Recluse/Structures/LifetimeCache.hpp>
 #include <gmock/gmock.h>
 #include <set>
 #include <stdexcept>
@@ -71,6 +72,50 @@ TEST(StructureTest, RedBlackTreeSupportsBothFixupModes)
 {
     verifyRedBlackTreeFixupMode<RBTree<int>>(RBTreeFixupMode::Iterative);
     verifyRedBlackTreeFixupMode<RBTree<int>>(RBTreeFixupMode::Recursive);
+}
+
+TEST(StructureTest, LifetimeCacheCopyConstructorCreatesIndependentCache)
+{
+    malloc_allocator_t allocator;
+    lifetime_cache<int, int> original(allocator);
+    original.insert(1, 10);
+    original.update_tick();
+    original.insert(2, 20);
+
+    lifetime_cache<int, int> copy(original);
+    ASSERT_FALSE(copy.empty());
+    U32 copiedValueSum = 0;
+    copy.for_each([&copiedValueSum](int, int value) { copiedValueSum += value; });
+    EXPECT_EQ(copiedValueSum, 30u);
+
+    U32 removedValueSum = 0;
+    copy.update_tick();
+    copy.check(2, 1, [&removedValueSum](int, int value) { removedValueSum += value; });
+    EXPECT_EQ(removedValueSum, 30u);
+    EXPECT_TRUE(copy.empty());
+    EXPECT_FALSE(original.empty());
+}
+
+TEST(StructureTest, LifetimeCacheMoveConstructorTransfersOwnership)
+{
+    malloc_allocator_t allocator;
+    lifetime_cache<int, int> original(allocator);
+    original.insert(7, 42);
+
+    lifetime_cache<int, int> moved(std::move(original));
+    EXPECT_TRUE(original.empty());
+    ASSERT_FALSE(moved.empty());
+    EXPECT_TRUE(moved.in_cache(7));
+
+    U32 removedCount = 0;
+    moved.check(1, 0, [&removedCount](int key, int data)
+    {
+        EXPECT_EQ(key, 7);
+        EXPECT_EQ(data, 42);
+        ++removedCount;
+    });
+    EXPECT_EQ(removedCount, 1u);
+    EXPECT_TRUE(moved.empty());
 }
 
 TEST(StructureTest, TestFixedMap)

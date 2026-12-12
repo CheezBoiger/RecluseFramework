@@ -6,7 +6,9 @@
 #include "Recluse/Memory/Allocator.hpp"
 
 #include <memory>
+#include <type_traits>
 #include <unordered_map>
+#include <utility>
 
 namespace Recluse {
 
@@ -39,16 +41,49 @@ class lifetime_cache
             , next(nullptr)
             , prev(nullptr)
         { }
+
+        node_t(const key_type& key, const object_type& data, U32 age)
+            : data(data)
+            , age(age)
+            , key(key)
+            , next(nullptr)
+            , prev(nullptr)
+        { }
     };
 public:
 
-    lifetime_cache(allocator_type& allocator = allocator_type()) 
-        : m_root(nullptr)
+    lifetime_cache(allocator_type& allocator = allocator_type())
+        : m_allocator(allocator)
+        , m_root(nullptr)
         , m_tail(nullptr)
-        , m_tick(0)
         , m_nodes(0)
-        , m_allocator(allocator)
+        , m_tick(0)
     { }
+
+    lifetime_cache(const lifetime_cache& other)
+        : m_allocator(other.m_allocator)
+        , m_root(nullptr)
+        , m_tail(nullptr)
+        , m_nodes(0)
+        , m_tick(other.m_tick)
+    {
+        copy_nodes(other);
+    }
+
+    lifetime_cache(lifetime_cache&& other)
+        : m_cache_map(std::move(other.m_cache_map))
+        , m_allocator(move_allocator(other))
+        , m_root(other.m_root)
+        , m_tail(other.m_tail)
+        , m_nodes(other.m_nodes)
+        , m_tick(other.m_tick)
+    {
+        other.m_cache_map.clear();
+        other.m_root = nullptr;
+        other.m_tail = nullptr;
+        other.m_nodes = 0;
+        other.m_tick = 0;
+    }
 
     ~lifetime_cache()
     {
@@ -82,6 +117,7 @@ public:
         m_cache_map.clear();
         m_root = nullptr;
         m_tail = nullptr;
+        m_nodes = 0;
     }
 
     // Update the age tick for this container.
@@ -187,6 +223,38 @@ public:
     Bool empty() const { return (m_nodes == 0); }
 
 private:
+    static allocator_storage move_allocator(lifetime_cache& other)
+    {
+        if constexpr (std::is_reference<allocator_storage>::value)
+            return other.m_allocator;
+        else
+            return std::move(other.m_allocator);
+    }
+
+    void copy_nodes(const lifetime_cache& other)
+    {
+        try
+        {
+            for (const node_t* source = other.m_root; source; source = source->next)
+            {
+                node_t* node = new (&m_allocator) node_t(source->key, source->data, source->age);
+                node->prev = m_tail;
+                if (m_tail)
+                    m_tail->next = node;
+                else
+                    m_root = node;
+                m_tail = node;
+                m_cache_map.emplace(node->key, node);
+                ++m_nodes;
+            }
+        }
+        catch (...)
+        {
+            clear();
+            throw;
+        }
+    }
+
     // Push node to the front of the linked list.
     // This will perform an inplace move, which has no performance impact.
     void push_front(node_t* node)
