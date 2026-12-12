@@ -1,46 +1,282 @@
 
 #include <Recluse/Structures/LinkedList.hpp>
 #include <Recluse/Structures/HashTable.hpp>
+#include <Recluse/Structures/RBTree.hpp>
 #include <gmock/gmock.h>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+#include <utility>
 
 using namespace Recluse;
+
+struct ConstantHash
+{
+    std::size_t operator()(int) const { return 0; }
+};
+
+struct NonDefaultValue
+{
+    explicit NonDefaultValue(int value) : value(value) { }
+    int value;
+};
+
+struct TrackedValue
+{
+    explicit TrackedValue(int value) : value(value) { ++alive; }
+    TrackedValue(const TrackedValue& other) : value(other.value) { ++alive; }
+    TrackedValue(TrackedValue&& other) noexcept : value(other.value) { ++alive; }
+    TrackedValue& operator=(const TrackedValue& other) { value = other.value; return *this; }
+    ~TrackedValue() { --alive; }
+
+    static int alive;
+    int value;
+};
+
+int TrackedValue::alive = 0;
+
+template<typename Tree>
+void verifyRedBlackTreeFixupMode(RBTreeFixupMode mode)
+{
+    Tree tree(allocator_t<malloc_strategy_t>(), mode);
+    for (int value = 0; value < 256; ++value)
+    {
+        tree.insert(value);
+        EXPECT_TRUE(tree.find(value));
+    }
+
+    const RBTreeFixupMode otherMode = mode == RBTreeFixupMode::Iterative
+        ? RBTreeFixupMode::Recursive
+        : RBTreeFixupMode::Iterative;
+    tree.setFixupMode(otherMode);
+    EXPECT_EQ(tree.fixupMode(), otherMode);
+
+    for (int value = 0; value < 256; value += 2)
+    {
+        tree.remove(value);
+        EXPECT_FALSE(tree.find(value));
+    }
+
+    for (int value = 1; value < 256; value += 2)
+        EXPECT_TRUE(tree.find(value));
+    EXPECT_EQ(tree.size(), 128u);
+
+    for (int value = 1; value < 256; ++value)
+        tree.remove(value);
+    EXPECT_EQ(tree.size(), 0u);
+}
+
+TEST(StructureTest, RedBlackTreeSupportsBothFixupModes)
+{
+    verifyRedBlackTreeFixupMode<RBTree<int>>(RBTreeFixupMode::Iterative);
+    verifyRedBlackTreeFixupMode<RBTree<int>>(RBTreeFixupMode::Recursive);
+}
 
 TEST(StructureTest, TestFixedMap)
 {
     allocator_t<malloc_strategy_t> allocator;
     fixed_unordered_map<int, char, 8> stuff(allocator);
+
+    EXPECT_EQ(stuff.size(), 0);
     stuff[1] = 'c';
     stuff[2] = 'd';
     stuff[1] = 's';
 
-    auto& it = stuff.find(1);
-    EXPECT_NE(it, stuff.end());
+    auto it = stuff.find(1);
+    ASSERT_NE(it, stuff.end());
     EXPECT_EQ(*it, 's');
-    
-    auto& ff = stuff.find(2);
-    EXPECT_NE(ff, stuff.end());
+
+    auto ff = stuff.find(2);
+    ASSERT_NE(ff, stuff.end());
     EXPECT_EQ(*ff, 'd');
 
-    auto& mm = stuff.find(128);
-    EXPECT_EQ(mm, stuff.end());
+    EXPECT_EQ(stuff.find(128), stuff.end());
+    EXPECT_EQ(stuff.size(), 2);
 }
 
-TEST(StructureTest, FixedMapBig)
+TEST(StructureTest, FixedMapHandlesCollisionsAndUpdates)
 {
     allocator_t<malloc_strategy_t> allocator;
-    fixed_unordered_map<int, std::string, 500, true, std::hash<int>, allocator_t<malloc_strategy_t>> little;
-    
-    for (uint i = 0; i < 100; ++i)
+    fixed_unordered_map<int, std::string, 4, false, ConstantHash> map(allocator);
+
+    map.insert(1, "one");
+    map.insert(2, "two");
+    map.insert(3, "three");
+    map.insert(2, "updated");
+
+    EXPECT_EQ(map.size(), 3);
+    ASSERT_NE(map.find(1), map.end());
+    EXPECT_EQ(*map.find(1), "one");
+    ASSERT_NE(map.find(2), map.end());
+    EXPECT_EQ(*map.find(2), "updated");
+    ASSERT_NE(map.find(3), map.end());
+    EXPECT_EQ(*map.find(3), "three");
+    EXPECT_EQ(map.find(4), map.end());
+}
+
+TEST(StructureTest, ResizableFixedMapPreservesValuesAndIterates)
+{
+    fixed_unordered_map<int, std::string, 2, true> map;
+
+    map[0] = "zero";
+    map[1] = "one";
+    map[2] = "two";
+
+    EXPECT_EQ(map.size(), 3);
+    for (int key = 0; key < 3; ++key)
     {
-        little[i] = std::to_string(i);
+        auto it = map.find(key);
+        ASSERT_NE(it, map.end());
+        EXPECT_EQ(*it, key == 0 ? "zero" : key == 1 ? "one" : "two");
     }
 
-    for (uint i = 0; i < 100; ++i)
+    std::set<std::string> values;
+    for (const auto& value : map)
     {
-        auto it = little.find(i);
-        EXPECT_NE(it, little.end());
-        EXPECT_EQ(*it, std::to_string(i));
+        values.insert(value);
     }
+    const std::set<std::string> expectedValues = { "zero", "one", "two" };
+    EXPECT_EQ(values, expectedValues);
+}
+
+TEST(StructureTest, FixedMapCopyConstructorCreatesIndependentCopy)
+{
+    fixed_unordered_map<int, std::string, 2, true> original;
+    original[1] = "one";
+    original[2] = "two";
+    original[3] = "three";
+
+    fixed_unordered_map<int, std::string, 2, true> copy(original);
+    ASSERT_EQ(copy.size(), original.size());
+    auto copiedOne = copy.find(1);
+    ASSERT_NE(copiedOne, copy.end());
+    EXPECT_EQ(*copiedOne, "one");
+    auto copiedTwo = copy.find(2);
+    ASSERT_NE(copiedTwo, copy.end());
+    EXPECT_EQ(*copiedTwo, "two");
+    auto copiedThree = copy.find(3);
+    ASSERT_NE(copiedThree, copy.end());
+    EXPECT_EQ(*copiedThree, "three");
+
+    copy[1] = "changed";
+    EXPECT_EQ(*copy.find(1), "changed");
+    EXPECT_EQ(*original.find(1), "one");
+}
+
+TEST(StructureTest, FixedMapCopyAssignmentReplacesContents)
+{
+    fixed_unordered_map<int, std::string, 2, true> source;
+    source[4] = "four";
+    source[5] = "five";
+    source[6] = "six";
+
+    fixed_unordered_map<int, std::string, 2, true> destination;
+    destination[99] = "old";
+    destination = source;
+
+    ASSERT_EQ(destination.size(), source.size());
+    EXPECT_EQ(destination.find(99), destination.end());
+    auto copiedFour = destination.find(4);
+    ASSERT_NE(copiedFour, destination.end());
+    EXPECT_EQ(*copiedFour, "four");
+    auto copiedFive = destination.find(5);
+    ASSERT_NE(copiedFive, destination.end());
+    EXPECT_EQ(*copiedFive, "five");
+    auto copiedSix = destination.find(6);
+    ASSERT_NE(copiedSix, destination.end());
+    EXPECT_EQ(*copiedSix, "six");
+
+    destination[4] = "changed";
+    EXPECT_EQ(*destination.find(4), "changed");
+    EXPECT_EQ(*source.find(4), "four");
+
+    destination = destination;
+    EXPECT_EQ(destination.size(), 3);
+    EXPECT_EQ(*destination.find(5), "five");
+}
+
+TEST(StructureTest, FixedMapSupportsNonDefaultConstructibleValuesAndConstAccess)
+{
+    fixed_unordered_map<int, NonDefaultValue, 2> map;
+    auto inserted = map.insert(7, NonDefaultValue(42));
+    ASSERT_NE(inserted, map.end());
+
+    const auto& constMap = map;
+    auto found = constMap.find(7);
+    ASSERT_NE(found, constMap.end());
+    EXPECT_EQ(found->value, 42);
+    EXPECT_EQ(constMap[7].value, 42);
+    fixed_unordered_map<int, NonDefaultValue, 2> copy(map);
+    EXPECT_EQ(copy.find(7)->value, 42);
+    static_assert(std::is_same<decltype(*constMap.begin()), const NonDefaultValue&>::value,
+        "const map iteration must not expose mutable values");
+}
+
+TEST(StructureTest, FixedMapCanInsertAliasedValueWhileGrowing)
+{
+    fixed_unordered_map<int, std::string, 1, true> map;
+    map[1] = "one";
+    const std::string& existingValue = *map.find(1);
+
+    auto inserted = map.insert(2, existingValue);
+    ASSERT_NE(inserted, map.end());
+    EXPECT_EQ(*inserted, "one");
+    EXPECT_EQ(map.size(), 2);
+}
+
+TEST(StructureTest, FixedMapHandlesZeroAndFullCapacity)
+{
+    fixed_unordered_map<int, std::string, 0> emptyMap;
+    EXPECT_EQ(emptyMap.find(1), emptyMap.end());
+    EXPECT_EQ(emptyMap.insert(1, "one"), emptyMap.end());
+    EXPECT_THROW(emptyMap[1], std::length_error);
+
+    fixed_unordered_map<int, std::string, 1> oneSlot;
+    ASSERT_NE(oneSlot.insert(1, "one"), oneSlot.end());
+    EXPECT_EQ(oneSlot.insert(2, "two"), oneSlot.end());
+    EXPECT_THROW(oneSlot[2], std::length_error);
+    EXPECT_EQ(oneSlot.size(), 1);
+}
+
+TEST(StructureTest, FixedMapDestroysEntriesWhenResizingAndCopying)
+{
+    EXPECT_EQ(TrackedValue::alive, 0);
+    {
+        fixed_unordered_map<int, TrackedValue, 1, true> map;
+        map.insert(1, TrackedValue(1));
+        map.insert(2, TrackedValue(2));
+        map.insert(3, TrackedValue(3));
+        EXPECT_EQ(TrackedValue::alive, 3);
+
+        fixed_unordered_map<int, TrackedValue, 1, true> copy(map);
+        EXPECT_EQ(TrackedValue::alive, 6);
+        copy = map;
+        EXPECT_EQ(TrackedValue::alive, 6);
+    }
+    EXPECT_EQ(TrackedValue::alive, 0);
+}
+
+TEST(StructureTest, FixedMapMoveOperationsTransferValuesSafely)
+{
+    fixed_unordered_map<int, std::string, 2, true> source;
+    source[1] = "one";
+    source[2] = "two";
+    source[3] = "three";
+
+    fixed_unordered_map<int, std::string, 2, true> moved(std::move(source));
+    EXPECT_EQ(moved.size(), 3);
+    EXPECT_TRUE(source.empty());
+    EXPECT_EQ(*moved.find(1), "one");
+    EXPECT_EQ(*moved.find(3), "three");
+
+    fixed_unordered_map<int, std::string, 2, true> destination;
+    destination[99] = "old";
+    destination = std::move(moved);
+    EXPECT_EQ(destination.size(), 3);
+    EXPECT_TRUE(moved.empty());
+    EXPECT_EQ(destination.find(99), destination.end());
+    EXPECT_EQ(*destination.find(2), "two");
 }
 
 TEST(StructureTest, SingleLinkedList)

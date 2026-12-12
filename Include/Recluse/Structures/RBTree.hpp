@@ -2,7 +2,6 @@
 #pragma once
 
 #include <Recluse/Types.hpp>
-#include <Recluse/Memory/MemoryPool.hpp>
 #include <Recluse/Memory/Allocator.hpp>
 #include <Recluse/Algorithms/Common.hpp>
 
@@ -26,6 +25,12 @@ enum RBColor
 };
 } // Internal
 
+enum class RBTreeFixupMode
+{
+    Recursive,
+    Iterative
+};
+
 // Red-Black tree implementation, which mostly follows the rules set in wikipedia:
 // https://en.wikipedia.org/wiki/Red%E2%80%93black_tree
 //
@@ -44,8 +49,7 @@ enum RBColor
 //  5. If a node N has exactly ONE child, ite must be a Red child, because if it were Black, its NIL descendents would sit at a different 
 //      Black depth than N's NIL child, violating requirement 4.
 //
-// Keep in mind that this Red-Black tree implementation relies on tail recursion to maintain in-place performance.
-// 
+// Iterative fixup is the default for game-time use; recursive fixup remains available when constructing the tree.
 template<typename Type, typename Comparer = CompareLess<Type>, typename TypeEqual = CompareEqual<Type>, typename _Allocator = allocator_t<malloc_strategy_t>>
 class RBTree
 {
@@ -72,12 +76,13 @@ public:
     typedef RBNode&         RBNodeReference;
     typedef const RBNode&   ConstantRBNodeReference;
 
-    RBTree(const _Allocator& alloc = _Allocator()) 
+    RBTree(const _Allocator& alloc = _Allocator(), RBTreeFixupMode fixupMode = RBTreeFixupMode::Iterative)
         : m_root(nullptr)
         , m_numNodes(0)
         , m_compare(Comparer())
         , m_equal(TypeEqual())
-        , m_alloc(alloc) { } 
+        , m_alloc(alloc)
+        , m_fixupMode(fixupMode) { }
 
     // Insert data to the tree.
     void                    insert(ConstantTypeReference data);
@@ -93,6 +98,8 @@ public:
     Bool                    find(ConstantTypeReference data);
 
     U32                     size() const { return m_numNodes; }
+    void                    setFixupMode(RBTreeFixupMode mode) { m_fixupMode = mode; }
+    RBTreeFixupMode         fixupMode() const { return m_fixupMode; }
 
     std::string             stringify() const;
     
@@ -103,12 +110,14 @@ private:
     void                    rotateRight(RBNodePointer node) { rotate(node, Internal::RBDirection_Right); }
 
     void                    insertFixup(RBNodePointer n);
+    void                    insertFixupIterative(RBNodePointer n);
     void                    insertFixup0(RBNodePointer n);
     void                    insertFixup1(RBNodePointer n);
     void                    insertFixup2(RBNodePointer n);
     void                    insertFixup3(RBNodePointer n);
 
     void                    removeFixup1(RBNodePointer n);
+    void                    removeFixupIterative(RBNodePointer n);
     void                    removeFixup2(RBNodePointer n);
     void                    removeFixup3(RBNodePointer n);
     void                    removeFixup4(RBNodePointer n);
@@ -138,12 +147,12 @@ private:
     void                    freeNode(RBNodePointer remNode);
 
     _Allocator              m_alloc;
-    MemoryArena             m_arena;
-    
+
     Comparer                m_compare;
     TypeEqual               m_equal;
     RBNodePointer           m_root;
     U32                     m_numNodes;
+    RBTreeFixupMode         m_fixupMode;
 };
 
 
@@ -181,7 +190,7 @@ typename RBTree<Type, Comparer, typename TypeEqual, _Allocator>::RBNode* RBTree<
 template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
 void RBTree<Type, Comparer, TypeEqual, _Allocator>::freeNode(RBNodePointer remNode)
 {
-    m_alloc.free((UPtr)remNode);
+    m_alloc.free((void*)remNode);
 }
 
 template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
@@ -286,7 +295,70 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::insert(ConstantTypeReference
     }
 
     m_numNodes += 1;
-    insertFixup(newNode);
+    if (m_fixupMode == RBTreeFixupMode::Recursive)
+        insertFixup(newNode);
+    else
+        insertFixupIterative(newNode);
+}
+
+
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
+void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixupIterative(RBNodePointer node)
+{
+    while (node->parent && node->parent->color == Internal::RBColor_Red)
+    {
+        RBNodePointer parent = node->parent;
+        RBNodePointer gp = parent->parent;
+        if (parent == gp->left())
+        {
+            RBNodePointer uncleNode = gp->right();
+            if (uncleNode && uncleNode->color == Internal::RBColor_Red)
+            {
+                parent->color = Internal::RBColor_Black;
+                uncleNode->color = Internal::RBColor_Black;
+                gp->color = Internal::RBColor_Red;
+                node = gp;
+            }
+            else
+            {
+                if (node == parent->right())
+                {
+                    node = parent;
+                    rotateLeft(node);
+                    parent = node->parent;
+                    gp = parent->parent;
+                }
+                parent->color = Internal::RBColor_Black;
+                gp->color = Internal::RBColor_Red;
+                rotateRight(gp);
+            }
+        }
+        else
+        {
+            RBNodePointer uncleNode = gp->left();
+            if (uncleNode && uncleNode->color == Internal::RBColor_Red)
+            {
+                parent->color = Internal::RBColor_Black;
+                uncleNode->color = Internal::RBColor_Black;
+                gp->color = Internal::RBColor_Red;
+                node = gp;
+            }
+            else
+            {
+                if (node == parent->left())
+                {
+                    node = parent;
+                    rotateRight(node);
+                    parent = node->parent;
+                    gp = parent->parent;
+                }
+                parent->color = Internal::RBColor_Black;
+                gp->color = Internal::RBColor_Red;
+                rotateLeft(gp);
+            }
+        }
+    }
+    m_root->color = Internal::RBColor_Black;
 }
 
 
@@ -347,6 +419,14 @@ template<typename Type, typename Comparer, typename TypeEqual, typename _Allocat
 void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup3(RBNodePointer node)
 {
     RBNodePointer sib = sibling(node);
+    if (!sib)
+    {
+        if (node->parent->color == Internal::RBColor_Red)
+            node->parent->color = Internal::RBColor_Black;
+        else
+            removeFixup1(node->parent);
+        return;
+    }
     if (nodeColor(node->parent) == Internal::RBColor_Red &&
         nodeColor(sib) == Internal::RBColor_Black &&
         nodeColor(sib->left()) == Internal::RBColor_Black &&
@@ -364,6 +444,14 @@ template<typename Type, typename Comparer, typename TypeEqual, typename _Allocat
 void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup2(RBNodePointer node)
 {
     RBNodePointer sib = sibling(node);
+    if (!sib)
+    {
+        if (node->parent->color == Internal::RBColor_Red)
+            node->parent->color = Internal::RBColor_Black;
+        else
+            removeFixup1(node->parent);
+        return;
+    }
     if (nodeColor(node->parent) == Internal::RBColor_Black &&
         nodeColor(sib) == Internal::RBColor_Black &&
         nodeColor(sib->left()) == Internal::RBColor_Black &&
@@ -398,6 +486,80 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup1(RBNodePointer n
 
 
 template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
+void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixupIterative(RBNodePointer node)
+{
+    while (node != m_root && nodeColor(node) == Internal::RBColor_Black)
+    {
+        RBNodePointer parent = node->parent;
+        if (!parent)
+            break;
+
+        const Bool nodeIsLeftChild = (node == parent->left());
+        RBNodePointer sib = parent->children[nodeIsLeftChild ? Internal::RBDirection_Right : Internal::RBDirection_Left];
+        if (nodeColor(sib) == Internal::RBColor_Red)
+        {
+            sib->color = Internal::RBColor_Black;
+            parent->color = Internal::RBColor_Red;
+            if (nodeIsLeftChild)
+                rotateLeft(parent);
+            else
+                rotateRight(parent);
+            sib = parent->children[nodeIsLeftChild ? Internal::RBDirection_Right : Internal::RBDirection_Left];
+        }
+
+        RBNodePointer nearChild = sib ? sib->children[nodeIsLeftChild ? Internal::RBDirection_Left : Internal::RBDirection_Right] : nullptr;
+        RBNodePointer farChild = sib ? sib->children[nodeIsLeftChild ? Internal::RBDirection_Right : Internal::RBDirection_Left] : nullptr;
+        if (nodeColor(nearChild) == Internal::RBColor_Black && nodeColor(farChild) == Internal::RBColor_Black)
+        {
+            if (sib)
+                sib->color = Internal::RBColor_Red;
+            node = parent;
+            continue;
+        }
+
+        if (nodeIsLeftChild)
+        {
+            if (nodeColor(farChild) == Internal::RBColor_Black)
+            {
+                if (nearChild)
+                    nearChild->color = Internal::RBColor_Black;
+                if (sib)
+                    sib->color = Internal::RBColor_Red;
+                rotateRight(sib);
+                sib = parent->right();
+            }
+            sib->color = parent->color;
+            parent->color = Internal::RBColor_Black;
+            if (sib->right())
+                sib->right()->color = Internal::RBColor_Black;
+            rotateLeft(parent);
+        }
+        else
+        {
+            if (nodeColor(farChild) == Internal::RBColor_Black)
+            {
+                if (nearChild)
+                    nearChild->color = Internal::RBColor_Black;
+                if (sib)
+                    sib->color = Internal::RBColor_Red;
+                rotateLeft(sib);
+                sib = parent->left();
+            }
+            sib->color = parent->color;
+            parent->color = Internal::RBColor_Black;
+            if (sib->left())
+                sib->left()->color = Internal::RBColor_Black;
+            rotateRight(parent);
+        }
+        node = m_root;
+    }
+
+    if (node)
+        node->color = Internal::RBColor_Black;
+}
+
+
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
 void RBTree<Type, Comparer, TypeEqual, _Allocator>::remove(ConstantTypeReference data)
 {
     RBNodePointer temp = nodeLookUp(data);
@@ -418,7 +580,10 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::remove(ConstantTypeReference
             if (remNode->color == Internal::RBColor_Black)
             {
                 remNode->color = nodeColor(child);
-                removeFixup1(remNode);
+                if (m_fixupMode == RBTreeFixupMode::Recursive)
+                    removeFixup1(remNode);
+                else
+                    removeFixupIterative(remNode);
             }
             replaceNode(remNode, child);
             freeNode(remNode);
