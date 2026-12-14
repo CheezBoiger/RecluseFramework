@@ -85,6 +85,39 @@ public:
         other.m_tick = 0;
     }
 
+    lifetime_cache& operator=(const lifetime_cache& other)
+    {
+        if (this != &other)
+        {
+            clear();
+            m_allocator = other.m_allocator;
+            m_tick = other.m_tick;
+            copy_nodes(other);
+        }
+        return *this;
+    }
+
+    lifetime_cache& operator=(lifetime_cache&& other)
+    {
+        if (this != &other)
+        {
+            clear();
+            m_cache_map = std::move(other.m_cache_map);
+            m_allocator = move_allocator(other);
+            m_root = other.m_root;
+            m_tail = other.m_tail;
+            m_nodes = other.m_nodes;
+            m_tick = other.m_tick;
+
+            other.m_cache_map.clear();
+            other.m_root = nullptr;
+            other.m_tail = nullptr;
+            other.m_nodes = 0;
+            other.m_tick = 0;
+        }
+        return *this;
+    }
+
     ~lifetime_cache()
     {
         clear();
