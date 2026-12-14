@@ -40,7 +40,7 @@ int TrackedValue::alive = 0;
 template<typename Tree>
 void verifyRedBlackTreeFixupMode(RBTreeFixupMode mode)
 {
-    Tree tree(allocator_t<malloc_strategy_t>(), mode);
+    Tree tree(mode, allocator_t<malloc_strategy_t>());
     for (int value = 0; value < 256; ++value)
     {
         tree.insert(value);

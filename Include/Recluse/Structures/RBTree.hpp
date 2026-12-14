@@ -76,7 +76,7 @@ public:
     typedef RBNode&         RBNodeReference;
     typedef const RBNode&   ConstantRBNodeReference;
 
-    RBTree(const _Allocator& alloc = _Allocator(), RBTreeFixupMode fixupMode = RBTreeFixupMode::Iterative)
+    RBTree(RBTreeFixupMode fixupMode = RBTreeFixupMode::Iterative, const _Allocator& alloc = _Allocator())
         : m_root(nullptr)
         , m_numNodes(0)
         , m_compare(Comparer())
