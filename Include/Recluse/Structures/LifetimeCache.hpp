@@ -6,6 +6,7 @@
 #include "Recluse/Memory/Allocator.hpp"
 
 #include <memory>
+#include <stdexcept>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -204,11 +205,16 @@ public:
         }
     }
 
-    // Check if an object with the input key, already exists in this 
-    // cache. True if the key-object pair exists. False otherwise.
-    Bool in_cache(key_type key)
+    Bool contains(key_type key) const
     {
         return (m_cache_map.find(key) != m_cache_map.end());
+    }
+
+    // Check if an object with the input key, already exists in this 
+    // cache. True if the key-object pair exists. False otherwise.
+    Bool in_cache(key_type key) const
+    {
+        return contains(key);
     }
 
     // Refers to a resource in the cache.
@@ -222,7 +228,7 @@ public:
             push_front(it->second);
             return it->second->data;
         }
-        return object_type{};
+        throw std::out_of_range("lifetime_cache::refer: key not found");
     }
 
     // Inserts a new object into this container. Note that this will
