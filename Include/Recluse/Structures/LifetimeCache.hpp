@@ -222,7 +222,7 @@ public:
             push_front(it->second);
             return it->second->data;
         }
-        return nullptr;
+        return object_type{};
     }
 
     // Inserts a new object into this container. Note that this will
