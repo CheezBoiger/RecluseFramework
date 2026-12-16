@@ -76,8 +76,7 @@ TEST(StructureTest, RedBlackTreeSupportsBothFixupModes)
 
 TEST(StructureTest, LifetimeCacheCopyConstructorCreatesIndependentCache)
 {
-    malloc_allocator_t allocator;
-    lifetime_cache<int, int> original(allocator);
+    lifetime_cache<int, int> original;
     original.insert(1, 10);
     original.update_tick();
     original.insert(2, 20);
@@ -98,8 +97,7 @@ TEST(StructureTest, LifetimeCacheCopyConstructorCreatesIndependentCache)
 
 TEST(StructureTest, LifetimeCacheMoveConstructorTransfersOwnership)
 {
-    malloc_allocator_t allocator;
-    lifetime_cache<int, int> original(allocator);
+    lifetime_cache<int, int> original;
     original.insert(7, 42);
 
     lifetime_cache<int, int> moved(std::move(original));
@@ -142,8 +140,7 @@ TEST(StructureTest, TestFixedMap)
 
 TEST(StructureTest, FixedMapHandlesCollisionsAndUpdates)
 {
-    allocator_t<malloc_strategy_t> allocator;
-    fixed_unordered_map<int, std::string, 4, false, ConstantHash> map(allocator);
+    fixed_unordered_map<int, std::string, 4, false, ConstantHash> map;
 
     map.insert(1, "one");
     map.insert(2, "two");

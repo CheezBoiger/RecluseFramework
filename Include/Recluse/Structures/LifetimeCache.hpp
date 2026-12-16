@@ -21,7 +21,7 @@ namespace Recluse {
 // to the bottom. Any untagged resources, are left with the last tick they were accessed with, to which the last
 // resource is cleaned up first.
 template<typename key_type, typename object_type, typename allocator_type = malloc_allocator_t,
-    typename allocator_storage = allocator_type&>
+    typename allocator_storage = allocator_type>
 class lifetime_cache
 {
     // Lifetime node holds onto the data, as well as the key and age.
