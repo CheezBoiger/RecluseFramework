@@ -43,9 +43,55 @@ public:
         , m_independentAllocation(independent)
         , m_pMemoryBaseAddr(0ull) { initialize(basePtr, sizeBytes); }
 
+    ~allocator_t() {
+        cleanUp();
+    }
+
+    allocator_t(const allocator_t& other)
+        : m_totalSizeBytes(other.m_totalSizeBytes)
+        , m_independentAllocation(other.m_independentAllocation)
+        , m_pMemoryBaseAddr(0ull)
+        , m_lastError(RecluseResult_Ok)
+        , m_strategy(other.m_strategy) {
+        initialize(0ull, other.m_totalSizeBytes);
+    }
+
+    allocator_t& operator=(const allocator_t& other) {
+        if (this != &other) {
+            m_totalSizeBytes = other.m_totalSizeBytes;
+            m_independentAllocation = other.m_independentAllocation;
+            m_strategy = other.m_strategy;
+            initialize(0ull, other.m_totalSizeBytes);
+        }
+        return *this;
+    }
+
+    allocator_t& operator=(allocator_t&& other) {
+        if (this != &other) {
+            m_totalSizeBytes        = other.m_totalSizeBytes;
+            m_pMemoryBaseAddr       = other.m_pMemoryBaseAddr;
+            m_independentAllocation = other.m_independentAllocation;
+            m_strategy              = std::move(other.m_strategy);
+
+            other.m_pMemoryBaseAddr = 0ull;
+            other.m_totalSizeBytes = 0ull;
+            other.m_independentAllocation = false;
+        }
+        return *this;
+    }
+
+    allocator_t(allocator_t&& other)
+        : m_totalSizeBytes(other.m_totalSizeBytes)
+        , m_pMemoryBaseAddr(other.m_pMemoryBaseAddr)
+        , m_independentAllocation(other.m_independentAllocation)
+        , m_strategy(std::move(other.m_strategy)) {
+        other.m_pMemoryBaseAddr = 0ull;
+        other.m_totalSizeBytes = 0ull;
+        other.m_independentAllocation = false;
+    }
+
     //! Allocator mem size and page size (usually 4kb). 
-    void initialize(UPtr pBasePtr, U64 sizeBytes) 
-    {
+    void initialize(UPtr pBasePtr, U64 sizeBytes) {
         if (sizeBytes == 0) return;
 
         if (is_independent_alloc()) pBasePtr = reinterpret_cast<UPtr>(malloc(sizeBytes));
@@ -59,16 +105,14 @@ public:
     }
 
     //! Allocation requirements.
-    void* allocate(U64 requestSz, U16 alignment = 1) 
-    {
+    void* allocate(U64 requestSz, U16 alignment = 1) {
         allocation_t allocation = { };
         ResultCode err = m_strategy.on_allocate(this, &allocation, requestSz, alignment);
         set_last_error(err);
         return (void*)allocation.baseAddress;
     }
 
-    void free(void* ptr) 
-    {
+    void free(void* ptr) {
         allocation_t alloc = { };
         alloc.baseAddress = (UPtr)ptr;
         alloc.sizeBytes = ~0;
@@ -78,14 +122,12 @@ public:
 
 
     // Reset the allocator. This is more colloquially known as Clear().
-    void reset() 
-    {
+    void reset() {
         ResultCode result = m_strategy.on_reset(this);
         set_last_error(result);
     }
 
-    void cleanUp() 
-    {
+    void cleanUp() {
         ResultCode result = m_strategy.on_clean_up(this);
 
         if (is_independent_alloc()) free((void*)m_pMemoryBaseAddr);
@@ -96,16 +138,13 @@ public:
         set_last_error(result);
     }
 
-    ResultCode rebase(UPtr newAddress, U64 sizeBytes)
-    {
-        if (!is_initialized())
-        {
+    ResultCode rebase(UPtr newAddress, U64 sizeBytes) {
+        if (!is_initialized()) {
             set_last_error(RecluseResult_Failed);
             return get_last_error();
         }
         ResultCode result = m_strategy.on_rebase(this, newAddress, sizeBytes);
-        if (result == RecluseResult_Ok)
-        {
+        if (result == RecluseResult_Ok) {
             // allocator is rebased.
             // Check if this allocator was independently alloc'ed. Should be destroyed before rebasing.
             if (is_independent_alloc()) { free((void*)m_pMemoryBaseAddr); m_independentAllocation = false; }
@@ -140,13 +179,11 @@ public:
     malloc_strategy_t() { }
     ~malloc_strategy_t() { }
 
-    ResultCode on_initialize(allocator_t<malloc_strategy_t>* super)
-    { 
+    ResultCode on_initialize(allocator_t<malloc_strategy_t>* super) { 
         return RecluseResult_Ok; 
     }
 
-    ResultCode on_allocate(allocator_t<malloc_strategy_t>* super, allocation_t* pOutput, U64 requestSz, U16 alignment = 1)
-    {
+    ResultCode on_allocate(allocator_t<malloc_strategy_t>* super, allocation_t* pOutput, U64 requestSz, U16 alignment = 1) {
         U64 offset = alignment - 1 + sizeof(void*);
         U64 neededSzBytes = requestSz + offset;
         void* ptr = malloc(neededSzBytes);
@@ -157,8 +194,7 @@ public:
         return RecluseResult_Ok;
     }
 
-    ResultCode on_free(allocator_t<malloc_strategy_t>* super, allocation_t* pOutput)
-    {
+    ResultCode on_free(allocator_t<malloc_strategy_t>* super, allocation_t* pOutput) {
         void** ptrr = (void**)pOutput->baseAddress;
         ::free(ptrr[-1]);
         return RecluseResult_Ok;

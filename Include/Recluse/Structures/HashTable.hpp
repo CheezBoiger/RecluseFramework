@@ -191,7 +191,7 @@ public:
         , container(nullptr)
         , m_entrysCount(0)
         , max_size(map.max_size)
-        , allocator(map.allocator) {
+        , allocator(std::move(map.allocator)) {
         container = allocate_storage(max_size);
         try {
             for (size_t i = 0; i < max_size; ++i) {
