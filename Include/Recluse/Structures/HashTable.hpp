@@ -152,7 +152,7 @@ public:
     typedef basic_iterator<true> const_iterator;
 
     fixed_unordered_map(_allocator& allocator = _allocator(), size_t new_size = fixed_size)
-        : container(nullptr), m_entrysCount(0), max_size(new_size), allocator(allocator) {
+        : container(nullptr), m_entrysCount(0), max_size(new_size), allocator(std::move(allocator)) {
         container = allocate_storage(max_size);
     }
 
@@ -161,7 +161,7 @@ public:
         , container(nullptr)
         , m_entrysCount(0)
         , max_size(map.max_size)
-        , allocator(map.allocator) {
+        , allocator() {
         container = clone_storage(map.container, max_size, m_entrysCount);
     }
 

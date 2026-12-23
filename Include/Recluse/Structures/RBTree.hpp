@@ -50,7 +50,9 @@ enum class RBTreeFixupMode
 //      Black depth than N's NIL child, violating requirement 4.
 //
 // Iterative fixup is the default for game-time use; recursive fixup remains available when constructing the tree.
-template<typename Type, typename Comparer = CompareLess<Type>, typename TypeEqual = CompareEqual<Type>, typename _Allocator = allocator_t<malloc_strategy_t>>
+template<typename Type, typename Comparer = CompareLess<Type>, 
+    typename TypeEqual = CompareEqual<Type>, typename _Allocator = allocator_t<malloc_strategy_t>,
+    typename _allocator_storage = _Allocator>
 class RBTree
 {
 private:
@@ -76,12 +78,12 @@ public:
     typedef RBNode&         RBNodeReference;
     typedef const RBNode&   ConstantRBNodeReference;
 
-    RBTree(RBTreeFixupMode fixupMode = RBTreeFixupMode::Iterative, const _Allocator& alloc = _Allocator())
+    RBTree(RBTreeFixupMode fixupMode = RBTreeFixupMode::Iterative, _allocator_storage& alloc = _Allocator())
         : m_root(nullptr)
         , m_numNodes(0)
         , m_compare(Comparer())
         , m_equal(TypeEqual())
-        , m_alloc(alloc)
+        , m_alloc(std::move(alloc))
         , m_fixupMode(fixupMode) { }
 
     // Insert data to the tree.
@@ -156,16 +158,16 @@ private:
 };
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-Bool RBTree<Type, Comparer, TypeEqual, _Allocator>::find(ConstantTypeReference data)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+Bool RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::find(ConstantTypeReference data)
 {
     RBNodePointer node = nodeLookUp(data);
     return !!(node);
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-Internal::RBDirection RBTree<Type, Comparer, TypeEqual, _Allocator>::childDirection(RBNodePointer node) const
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+Internal::RBDirection RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::childDirection(RBNodePointer node) const
 {
     if (node->parent->children[Internal::RBDirection_Left] == node)
         return Internal::RBDirection_Left;
@@ -174,8 +176,8 @@ Internal::RBDirection RBTree<Type, Comparer, TypeEqual, _Allocator>::childDirect
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-typename RBTree<Type, Comparer, typename TypeEqual, _Allocator>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator>::makeNode(ConstantTypeReference data)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+typename RBTree<Type, Comparer, typename TypeEqual, _Allocator, _allocator_storage>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::makeNode(ConstantTypeReference data)
 {
     RBNodePointer newNode = (RBNodePointer)m_alloc.allocate(sizeof(struct RBNode), pointerSizeBytes());
     newNode->color                                  = Internal::RBColor_Red;
@@ -187,14 +189,14 @@ typename RBTree<Type, Comparer, typename TypeEqual, _Allocator>::RBNode* RBTree<
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::freeNode(RBNodePointer remNode)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::freeNode(RBNodePointer remNode)
 {
     m_alloc.free((void*)remNode);
 }
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixup3(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::insertFixup3(RBNodePointer node)
 {
     RBNodePointer gp = grandparent(node);
     node->parent->color = Internal::RBColor_Black;  
@@ -205,8 +207,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixup3(RBNodePointer n
         rotateLeft(gp);
 }
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixup2(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::insertFixup2(RBNodePointer node)
 {
     RBNodePointer gp = grandparent(node);
     if ((node == node->parent->right()) && 
@@ -224,8 +226,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixup2(RBNodePointer n
     insertFixup3(node);
 }
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixup1(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::insertFixup1(RBNodePointer node)
 {
     RBNodePointer u = uncle(node);
     RBNodePointer gp = nullptr;
@@ -242,16 +244,16 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixup1(RBNodePointer n
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixup0(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::insertFixup0(RBNodePointer node)
 {
     if (node->parent->color != Internal::RBColor_Black)
         insertFixup1(node);
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixup(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::insertFixup(RBNodePointer node)
 {
     if (!node->parent)
         node->color = Internal::RBColor_Black;
@@ -260,9 +262,9 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixup(RBNodePointer no
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-typename RBTree<Type, Comparer, TypeEqual, _Allocator>::RBNode* 
-RBTree<Type, Comparer, TypeEqual, _Allocator>::findInsertionNode(RBNodePointer initNode, ConstantTypeReference data, Internal::RBDirection& childDirection)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+typename RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::RBNode* 
+RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::findInsertionNode(RBNodePointer initNode, ConstantTypeReference data, Internal::RBDirection& childDirection)
 {
     RBNodePointer prev = nullptr;
     while ( initNode )
@@ -277,8 +279,8 @@ RBTree<Type, Comparer, TypeEqual, _Allocator>::findInsertionNode(RBNodePointer i
     return prev;
 }
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::insert(ConstantTypeReference data)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::insert(ConstantTypeReference data)
 {
     RBNodePointer newNode   = makeNode(data);
 
@@ -302,8 +304,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::insert(ConstantTypeReference
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixupIterative(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::insertFixupIterative(RBNodePointer node)
 {
     while (node->parent && node->parent->color == Internal::RBColor_Red)
     {
@@ -362,8 +364,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::insertFixupIterative(RBNodeP
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup5(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::removeFixup5(RBNodePointer node)
 {
     RBNodePointer sib = sibling(node);
     
@@ -389,8 +391,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup5(RBNodePointer n
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup4(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::removeFixup4(RBNodePointer node)
 {
     RBNodePointer sib = sibling(node);
     if ((node == node->parent->left()) &&
@@ -415,8 +417,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup4(RBNodePointer n
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup3(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::removeFixup3(RBNodePointer node)
 {
     RBNodePointer sib = sibling(node);
     if (!sib)
@@ -440,8 +442,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup3(RBNodePointer n
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup2(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::removeFixup2(RBNodePointer node)
 {
     RBNodePointer sib = sibling(node);
     if (!sib)
@@ -465,8 +467,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup2(RBNodePointer n
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup1(RBNodePointer n)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::removeFixup1(RBNodePointer n)
 {
     if (n->parent)
     {
@@ -485,8 +487,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixup1(RBNodePointer n
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixupIterative(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::removeFixupIterative(RBNodePointer node)
 {
     while (node != m_root && nodeColor(node) == Internal::RBColor_Black)
     {
@@ -559,8 +561,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::removeFixupIterative(RBNodeP
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::remove(ConstantTypeReference data)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::remove(ConstantTypeReference data)
 {
     RBNodePointer temp = nodeLookUp(data);
 
@@ -593,8 +595,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::remove(ConstantTypeReference
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::replaceNode(RBNodePointer oldNode, RBNodePointer newNode)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::replaceNode(RBNodePointer oldNode, RBNodePointer newNode)
 {
     if (!oldNode->parent)
         m_root = newNode;
@@ -606,8 +608,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::replaceNode(RBNodePointer ol
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-void RBTree<Type, Comparer, TypeEqual, _Allocator>::rotate(RBNodePointer node, Internal::RBDirection direction)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+void RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::rotate(RBNodePointer node, Internal::RBDirection direction)
 {
     RBNodePointer gp    = node->parent;
     RBNodePointer s     = node->children[1 - direction];
@@ -625,8 +627,8 @@ void RBTree<Type, Comparer, TypeEqual, _Allocator>::rotate(RBNodePointer node, I
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-typename RBTree<Type, Comparer, TypeEqual, _Allocator>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator>::grandparent(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+typename RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::grandparent(RBNodePointer node)
 {
     if (node && node->parent)
         return node->parent->parent;
@@ -634,8 +636,8 @@ typename RBTree<Type, Comparer, TypeEqual, _Allocator>::RBNode* RBTree<Type, Com
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-typename RBTree<Type, Comparer, TypeEqual, _Allocator>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator>::uncle(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+typename RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::uncle(RBNodePointer node)
 {
     RBNodePointer gp = grandparent(node);
     if (!gp)
@@ -644,15 +646,15 @@ typename RBTree<Type, Comparer, TypeEqual, _Allocator>::RBNode* RBTree<Type, Com
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-typename RBTree<Type, Comparer, TypeEqual, _Allocator>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator>::sibling(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+typename RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::sibling(RBNodePointer node)
 {
     return node->parent->children[(node == node->parent->children[Internal::RBDirection_Left]) ? Internal::RBDirection_Right : Internal::RBDirection_Left];
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-typename RBTree<Type, Comparer, TypeEqual, _Allocator>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator>::findInOrderSuccessor(RBNodePointer node)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+typename RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::findInOrderSuccessor(RBNodePointer node)
 {
     RBNodePointer currNode = node->children[Internal::RBDirection_Right];
     while (currNode->children[Internal::RBDirection_Left])
@@ -661,8 +663,8 @@ typename RBTree<Type, Comparer, TypeEqual, _Allocator>::RBNode* RBTree<Type, Com
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-typename RBTree<Type, Comparer, TypeEqual, _Allocator>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator>::nodeLookUp(ConstantTypeReference data)
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+typename RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::RBNode* RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::nodeLookUp(ConstantTypeReference data)
 {
     RBNodePointer currNode = m_root;
     while (currNode)
@@ -679,8 +681,8 @@ typename RBTree<Type, Comparer, TypeEqual, _Allocator>::RBNode* RBTree<Type, Com
 }
 
 
-template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator>
-std::string RBTree<Type, Comparer, TypeEqual, _Allocator>::stringify() const
+template<typename Type, typename Comparer, typename TypeEqual, typename _Allocator, typename _allocator_storage>
+std::string RBTree<Type, Comparer, TypeEqual, _Allocator, _allocator_storage>::stringify() const
 {
     std::string text;
     I32 items = 0;

@@ -54,7 +54,7 @@ class lifetime_cache
 public:
 
     lifetime_cache(allocator_type& allocator = allocator_type())
-        : m_allocator(allocator)
+        : m_allocator(std::move(allocator))
         , m_root(nullptr)
         , m_tail(nullptr)
         , m_nodes(0)
@@ -62,7 +62,7 @@ public:
     { }
 
     lifetime_cache(const lifetime_cache& other)
-        : m_allocator(other.m_allocator)
+        : m_allocator()
         , m_root(nullptr)
         , m_tail(nullptr)
         , m_nodes(0)
@@ -91,7 +91,7 @@ public:
         if (this != &other)
         {
             clear();
-            m_allocator = other.m_allocator;
+            m_allocator = allocator_type();
             m_tick = other.m_tick;
             copy_nodes(other);
         }

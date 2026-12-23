@@ -6,6 +6,7 @@
 
 #include <Recluse/Types.hpp>
 #include <Recluse/Serialization/Hasher.hpp>
+#include <Recluse/Math/MathCommons.hpp>
 
 #include "RecluseFramework_exports.hpp"
 #include <map>
@@ -17,107 +18,121 @@ namespace Recluse {
 // Macro used to deprecate any functionality within the framework api.
 #define R_DEPRECATED_FUNCTION(str) [[deprecated(str)]]
 
-template<typename ToCast, typename Class>
-static R_FORCE_INLINE ToCast staticCast(Class obj)
-{
-    return static_cast<ToCast>(obj);
-}
-
-
-class IReference
+class reference_t
 {
 public:
-    IReference()
-        : m_ref(0) { }
-    virtual ~IReference() { }
+    reference_t()
+        : m_ref(0) { add(1); }
+    ~reference_t() { release(); }
 
-    IReference& operator=(U32 ref)
+    reference_t(const reference_t& ref)
+        : m_ref(ref.m_ref) {}
+    reference_t(reference_t&& ref) noexcept
+        : m_ref(ref.m_ref) {
+        ref.m_ref = 0;
+    }
+
+    reference_t& operator=(const reference_t& ref)
+    {
+        m_ref = ref.m_ref;
+        return (*this);
+    }
+
+    reference_t& operator=(reference_t&& ref) noexcept
+    {
+        m_ref = ref.m_ref;
+        ref.m_ref = 0;
+        return (*this);
+    }
+
+    reference_t& operator=(I32 ref)
     {
         m_ref = ref;
         return (*this);
     }
 
-    void            addReference(U32 addition = 1) { m_ref += addition; }
-    virtual U32     release() { (m_ref == 0) ? (m_ref = 0) : (m_ref -= 1); return m_ref; }
-    U32             getReference() const { return m_ref; }
-    Bool            hasReferences() const { return (m_ref != 0); }
+    void            add(U32 addition = 1) { m_ref += addition; }
+    I32             release(U32 sub = 1) { m_ref = Math::maximum<I32>(0, m_ref - (I32)sub); return m_ref; }
+    I32             get() const { return m_ref; }
+    Bool            has_references() const { return (m_ref != 0); }
+    void            reset() { m_ref = 0; }
 private:
-    U32 m_ref;
+    I32 m_ref;
 };
 
 
-template<typename Object>
-class ReferenceCounter : public IReference
+template<typename object_t>
+class ref_t : public reference_t
 {
 public:
-    ReferenceCounter()
-        : IReference()
+    ref_t()
+        : reference_t()
     { }
 
-    ReferenceCounter(const Object& obj)
-        : IReference()
+    ref_t(const object_t& obj)
+        : reference_t()
         , m_obj(obj)
     { }
 
-    ReferenceCounter(const Object&& obj)
-        : IReference()
+    ref_t(object_t&& obj)
+        : reference_t()
         , m_obj(std::move(obj))
     { }
 
-    ReferenceCounter& operator=(const Object& obj)
+    ref_t& operator=(const object_t& obj)
     {
-        IReference::operator=(0);
+        reference_t::operator=(0);
         m_obj = obj;
         return (*this);
     }
 
-    ReferenceCounter& operator=(const Object&& obj)
+    ref_t& operator=(object_t&& obj)
     {
-        IReference::operator=(0);
+        reference_t::operator=(0);
         m_obj = std::move(obj);
         return (*this);
     }
 
-    Object& get() { return m_obj; }
-    const Object& get() const { return m_obj; }
+    object_t& get() { return m_obj; }
+    const object_t& get() const { return m_obj; }
 
-    Object& operator()() { return m_obj; }
-    const Object& operator()() const { return m_obj; }
+    object_t& operator()() { return m_obj; }
+    const object_t& operator()() const { return m_obj; }
 
 private:
-    Object m_obj;
+    object_t m_obj;
 };
 
 
 // Shared Reference counter object. To handle references of a shared object.
-class SharedReferenceCounter
+class shared_reference_t
 {
 public:
-    SharedReferenceCounter()
+    shared_reference_t()
         : m_count(nullptr)
     {
     }
 
-    SharedReferenceCounter(const SharedReferenceCounter& ref) { m_count = ref.m_count; if (m_count) increment(); }
-    SharedReferenceCounter(SharedReferenceCounter&& ref) noexcept { m_count = ref.m_count; ref.m_count = nullptr; }
+    shared_reference_t(const shared_reference_t& ref) { m_count = ref.m_count; if (m_count) increment(); }
+    shared_reference_t(shared_reference_t&& ref) noexcept { m_count = ref.m_count; ref.m_count = nullptr; }
 
-    SharedReferenceCounter& operator=(const SharedReferenceCounter& ref)
+    shared_reference_t& operator=(const shared_reference_t& ref)
     {
         m_count = ref.m_count;
         increment();
         return (*this);
     }
 
-    SharedReferenceCounter& operator=(SharedReferenceCounter&& ref) noexcept
+    shared_reference_t& operator=(shared_reference_t&& ref) noexcept
     {
         m_count = ref.m_count;
         ref.m_count = nullptr;
         return (*this);
     }
 
-    virtual ~SharedReferenceCounter()
+    virtual ~shared_reference_t()
     {
-        if (hasNoReferences())
+        if (has_no_references())
         {
             if (m_count)
                 delete m_count;
@@ -125,8 +140,8 @@ public:
         }
     }
 
-    U32 getCount() const { return (m_count ? *m_count : 0);  }
-    U32 operator()() const { return getCount(); }
+    U32 get_count() const { return (m_count ? *m_count : 0);  }
+    U32 operator()() const { return get_count(); }
 
     // Add a reference to the counter. Increments the counter value by one.
     void add() 
@@ -143,17 +158,17 @@ public:
     { 
         if (!m_count) return 0;
         decrement();
-        return getCount(); 
+        return get_count(); 
     }
 
-    Bool hasReferences() const { return m_count ? (getCount() > 0) : false; }
-    Bool hasNoReferences() const { return !hasReferences(); }
+    Bool has_references() const { return m_count ? (get_count() > 0) : false; }
+    Bool has_no_references() const { return !has_references(); }
 
     //RefCount<T> operator=(const T& data) { return RefCount<T>(); }
 protected:
     // Should only call these functions if the object that encapsulates it, needs to remove the counter itself.
-    Bool hasCounter() { return m_count; }
-    void releaseCounterReference() { m_count = nullptr; }
+    Bool has_counter() { return m_count; }
+    void release_counter_reference() { m_count = nullptr; }
     void reset() { if (m_count) *m_count = 0; }
 
 private:
@@ -188,27 +203,27 @@ public:
 // Smart pointer system that handles if a pointer is fully released.
 // Keeps track of all pointer references.
 template<typename ClassT, typename Deleter = DefaultDeleter<ClassT>>
-class SmartPtr : public SharedReferenceCounter
+class SmartPtr : public shared_reference_t
 {
 public:
     SmartPtr(ClassT* pData = nullptr, Deleter deleter = Deleter())
         : m_pData(pData)
         , m_deleter(deleter)
-        , SharedReferenceCounter()
+        , shared_reference_t()
     {
         if (m_pData)
             add();
     }
 
     SmartPtr(const SmartPtr& sp)
-        : SharedReferenceCounter(sp)
+        : shared_reference_t(sp)
     {
         m_pData = sp.m_pData;
         m_deleter = sp.m_deleter;
     }
 
     SmartPtr(SmartPtr&& sp)
-        : SharedReferenceCounter(static_cast<SharedReferenceCounter&&>(sp))
+        : shared_reference_t(static_cast<shared_reference_t&&>(sp))
     {
         m_pData = sp.m_pData;
         m_deleter = sp.m_deleter;
@@ -302,7 +317,7 @@ constexpr SmartPtr<ClassT, Deleter> makeSmartPtr(ClassT* pData, Deleter deleter 
 // Simpler reference object. This simply holds the object and tracks the number of references, but will not release it
 // if the counter hits 0!
 template<typename ClassT>
-class SharedReferenceObject : public SharedReferenceCounter
+class SharedReferenceObject : public shared_reference_t
 {
 public:
     SharedReferenceObject()
@@ -319,28 +334,28 @@ public:
     }
 
     SharedReferenceObject(const SharedReferenceObject& obj)
-        : SharedReferenceCounter(obj)
+        : shared_reference_t(obj)
     {
         m_dat = obj.m_dat;
         add();
     }
 
     SharedReferenceObject(SharedReferenceObject&& obj)
-        : SharedReferenceCounter(obj)
+        : shared_reference_t(std::move(obj))
     {
         m_dat = obj.m_dat;
     }
 
     SharedReferenceObject& operator=(const SharedReferenceObject& obj)
     {
-        SharedReferenceCounter::operator=(obj);
+        shared_reference_t::operator=(obj);
         m_dat = obj.m_dat;
         return (*this);
     }
 
     SharedReferenceObject& operator=(SharedReferenceObject&& obj)
     {
-        SharedReferenceCounter::operator=(obj);
+        shared_reference_t::operator=(obj);
         m_dat = obj.m_dat;
         return (*this);
     }

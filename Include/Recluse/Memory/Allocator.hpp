@@ -9,6 +9,10 @@
 
 #include <RecluseFramework_exports.hpp>
 
+#include <cstdlib>
+#include <limits>
+#include <utility>
+
 namespace Recluse {
 
 class MemoryPool;
@@ -21,14 +25,12 @@ typedef struct allocation_t
     U64     sizeBytes;          //< The size of the allocated memory that represents this object.
 } *allocation_ptr_t, &allocation_ref_t;
 
-//! Recluse Allocator class. This is the class that is used for defining multiple allocation
-//! data structures using a provided strategy.
-//! 
-//! Required declarations and implementations for the strategy to work:
-//! 
+//! Recluse allocator that stores and dispatches to one compile-time strategy policy.
+//! Use allocator_t<Strategy> for different policies; pass a Strategy value to the
+//! constructor when a strategy needs per-instance configuration. Strategies must provide:
 //!     on_initialize(allocator_t<strategy_t>* super)
-//!     on_allocate(allocator_t<strategy_t>* super, Allocation* output, U64 requestSizeBytes, U16 alignment)
-//!     on_free(allocator_t<strategy_t>* super, Allocation* input)
+//!     on_allocate(allocator_t<strategy_t>* super, allocation_t* output, U64 requestSizeBytes, U16 alignment)
+//!     on_free(allocator_t<strategy_t>* super, allocation_t* input)
 //!     on_reset(allocator_t<strategy_t>* super)
 //!     on_rebase(allocator_t<strategy_t>* super, UPtr newAddress, U64 sizeBytes)
 //!     on_clean_up(allocator_t<strategy_t>* super)
@@ -37,117 +39,151 @@ template<typename strategy_t>
 class allocator_t
 {
 public:
-
-    allocator_t(bool independent = false, UPtr basePtr = 0ull, U64 sizeBytes = 0ull) 
+    allocator_t(bool independent = false, UPtr basePtr = 0ull, U64 sizeBytes = 0ull)
         : m_totalSizeBytes(0ull)
-        , m_independentAllocation(independent)
-        , m_pMemoryBaseAddr(0ull) { initialize(basePtr, sizeBytes); }
-
-    ~allocator_t() {
-        cleanUp();
-    }
-
-    allocator_t(const allocator_t& other)
-        : m_totalSizeBytes(other.m_totalSizeBytes)
-        , m_independentAllocation(other.m_independentAllocation)
         , m_pMemoryBaseAddr(0ull)
         , m_lastError(RecluseResult_Ok)
-        , m_strategy(other.m_strategy) {
-        initialize(0ull, other.m_totalSizeBytes);
+        , m_independentAllocation(independent)
+        , m_strategy()
+    {
+        initialize(basePtr, sizeBytes);
     }
 
-    allocator_t& operator=(const allocator_t& other) {
-        if (this != &other) {
-            m_totalSizeBytes = other.m_totalSizeBytes;
-            m_independentAllocation = other.m_independentAllocation;
-            m_strategy = other.m_strategy;
-            initialize(0ull, other.m_totalSizeBytes);
-        }
-        return *this;
+    explicit allocator_t(strategy_t strategy, bool independent = false, UPtr basePtr = 0ull, U64 sizeBytes = 0ull)
+        : m_totalSizeBytes(0ull)
+        , m_pMemoryBaseAddr(0ull)
+        , m_lastError(RecluseResult_Ok)
+        , m_independentAllocation(independent)
+        , m_strategy(std::move(strategy))
+    {
+        initialize(basePtr, sizeBytes);
     }
 
-    allocator_t& operator=(allocator_t&& other) {
-        if (this != &other) {
-            m_totalSizeBytes        = other.m_totalSizeBytes;
-            m_pMemoryBaseAddr       = other.m_pMemoryBaseAddr;
-            m_independentAllocation = other.m_independentAllocation;
-            m_strategy              = std::move(other.m_strategy);
+    ~allocator_t() { cleanUp(); }
 
-            other.m_pMemoryBaseAddr = 0ull;
-            other.m_totalSizeBytes = 0ull;
-            other.m_independentAllocation = false;
-        }
-        return *this;
-    }
+    allocator_t(const allocator_t&) = delete;
+    allocator_t& operator=(const allocator_t&) = delete;
 
     allocator_t(allocator_t&& other)
         : m_totalSizeBytes(other.m_totalSizeBytes)
         , m_pMemoryBaseAddr(other.m_pMemoryBaseAddr)
+        , m_lastError(other.m_lastError)
         , m_independentAllocation(other.m_independentAllocation)
-        , m_strategy(std::move(other.m_strategy)) {
-        other.m_pMemoryBaseAddr = 0ull;
+        , m_strategy(std::move(other.m_strategy))
+    {
         other.m_totalSizeBytes = 0ull;
+        other.m_pMemoryBaseAddr = 0ull;
         other.m_independentAllocation = false;
+        other.m_lastError = RecluseResult_Ok;
     }
 
-    //! Allocator mem size and page size (usually 4kb). 
-    void initialize(UPtr pBasePtr, U64 sizeBytes) {
-        if (sizeBytes == 0) return;
+    allocator_t& operator=(allocator_t&& other)
+    {
+        if (this != &other) {
+            cleanUp();
+            m_totalSizeBytes = other.m_totalSizeBytes;
+            m_pMemoryBaseAddr = other.m_pMemoryBaseAddr;
+            m_lastError = other.m_lastError;
+            m_independentAllocation = other.m_independentAllocation;
+            m_strategy = std::move(other.m_strategy);
 
-        if (is_independent_alloc()) pBasePtr = reinterpret_cast<UPtr>(malloc(sizeBytes));
-
-        if (!is_initialized()) {
-            m_totalSizeBytes    = sizeBytes;
-            m_pMemoryBaseAddr   = pBasePtr;
-            ResultCode result = m_strategy.on_initialize(this);
-            set_last_error(result);
+            other.m_totalSizeBytes = 0ull;
+            other.m_pMemoryBaseAddr = 0ull;
+            other.m_independentAllocation = false;
+            other.m_lastError = RecluseResult_Ok;
         }
+        return *this;
     }
 
-    //! Allocation requirements.
-    void* allocate(U64 requestSz, U16 alignment = 1) {
-        allocation_t allocation = { };
-        ResultCode err = m_strategy.on_allocate(this, &allocation, requestSz, alignment);
-        set_last_error(err);
-        return (void*)allocation.baseAddress;
-    }
+    //! Initialize an allocator over caller-provided memory or a privately owned buffer.
+    void initialize(UPtr pBasePtr, U64 sizeBytes)
+    {
+        if (sizeBytes == 0) return;
+        if (is_initialized()) {
+            set_last_error(RecluseResult_AlreadyExists);
+            return;
+        }
+        if (sizeBytes > static_cast<U64>(std::numeric_limits<size_t>::max())) {
+            set_last_error(RecluseResult_OutOfMemory);
+            return;
+        }
 
-    void free(void* ptr) {
-        allocation_t alloc = { };
-        alloc.baseAddress = (UPtr)ptr;
-        alloc.sizeBytes = ~0;
-        ResultCode err = m_strategy.on_free(this, &alloc);
-        set_last_error(err);
-    }
+        if (m_independentAllocation) {
+            void* buffer = std::malloc(static_cast<size_t>(sizeBytes));
+            if (!buffer) {
+                set_last_error(RecluseResult_OutOfMemory);
+                return;
+            }
+            pBasePtr = reinterpret_cast<UPtr>(buffer);
+        }
+        if (pBasePtr == 0ull) {
+            set_last_error(RecluseResult_InvalidArgs);
+            return;
+        }
 
-
-    // Reset the allocator. This is more colloquially known as Clear().
-    void reset() {
-        ResultCode result = m_strategy.on_reset(this);
+        m_totalSizeBytes = sizeBytes;
+        m_pMemoryBaseAddr = pBasePtr;
+        const ResultCode result = m_strategy.on_initialize(this);
+        if (result != RecluseResult_Ok) {
+            m_strategy.on_clean_up(this);
+            if (m_independentAllocation) std::free(reinterpret_cast<void*>(m_pMemoryBaseAddr));
+            m_totalSizeBytes = 0ull;
+            m_pMemoryBaseAddr = 0ull;
+        }
         set_last_error(result);
     }
 
-    void cleanUp() {
-        ResultCode result = m_strategy.on_clean_up(this);
+    //! Request memory from the selected strategy.
+    void* allocate(U64 requestSz, U16 alignment = 1)
+    {
+        allocation_t allocation = { };
+        const ResultCode result = m_strategy.on_allocate(this, &allocation, requestSz, alignment);
+        set_last_error(result);
+        return result == RecluseResult_Ok ? reinterpret_cast<void*>(allocation.baseAddress) : nullptr;
+    }
 
-        if (is_independent_alloc()) free((void*)m_pMemoryBaseAddr);
+    void free(void* ptr)
+    {
+        if (!ptr) {
+            set_last_error(RecluseResult_Ok);
+            return;
+        }
+        allocation_t allocation = { };
+        allocation.baseAddress = reinterpret_cast<UPtr>(ptr);
+        allocation.sizeBytes = ~0ull;
+        set_last_error(m_strategy.on_free(this, &allocation));
+    }
 
-        m_totalSizeBytes    = 0;
-        m_pMemoryBaseAddr   = 0ull;
+    void reset()
+    {
+        set_last_error(m_strategy.on_reset(this));
+    }
+
+    void cleanUp()
+    {
+        ResultCode result = RecluseResult_Ok;
+        if (is_initialized()) result = m_strategy.on_clean_up(this);
+        if (m_independentAllocation && m_pMemoryBaseAddr != 0ull)
+            std::free(reinterpret_cast<void*>(m_pMemoryBaseAddr));
+
+        m_totalSizeBytes = 0ull;
+        m_pMemoryBaseAddr = 0ull;
         m_independentAllocation = false;
         set_last_error(result);
     }
 
-    ResultCode rebase(UPtr newAddress, U64 sizeBytes) {
-        if (!is_initialized()) {
-            set_last_error(RecluseResult_Failed);
+    ResultCode rebase(UPtr newAddress, U64 sizeBytes)
+    {
+        if (!is_initialized() || newAddress == 0ull || sizeBytes == 0ull) {
+            set_last_error(RecluseResult_InvalidArgs);
             return get_last_error();
         }
-        ResultCode result = m_strategy.on_rebase(this, newAddress, sizeBytes);
+
+        const ResultCode result = m_strategy.on_rebase(this, newAddress, sizeBytes);
         if (result == RecluseResult_Ok) {
-            // allocator is rebased.
-            // Check if this allocator was independently alloc'ed. Should be destroyed before rebasing.
-            if (is_independent_alloc()) { free((void*)m_pMemoryBaseAddr); m_independentAllocation = false; }
+            if (m_independentAllocation && newAddress != m_pMemoryBaseAddr)
+                std::free(reinterpret_cast<void*>(m_pMemoryBaseAddr));
+            m_independentAllocation = m_independentAllocation && newAddress == m_pMemoryBaseAddr;
             m_totalSizeBytes = sizeBytes;
             m_pMemoryBaseAddr = newAddress;
         }
@@ -158,17 +194,16 @@ public:
     UPtr get_base_address() const { return m_pMemoryBaseAddr; }
     U64 get_total_size_bytes() const { return m_totalSizeBytes; }
     ResultCode get_last_error() const { return m_lastError; }
-    bool is_initialized() const { return (m_pMemoryBaseAddr != 0ull); }
+    bool is_initialized() const { return m_pMemoryBaseAddr != 0ull; }
     bool is_independent_alloc() const { return m_independentAllocation; }
 
 private:
-    // A readable last error function, it is not really needed unless you manually override the last error.
     void set_last_error(ResultCode err) { m_lastError = err; }
-    U64     m_totalSizeBytes;
-    UPtr    m_pMemoryBaseAddr;
-    ResultCode m_lastError = RecluseResult_Ok;
-    Bool    m_independentAllocation;
-    
+
+    U64 m_totalSizeBytes;
+    UPtr m_pMemoryBaseAddr;
+    ResultCode m_lastError;
+    Bool m_independentAllocation;
     strategy_t m_strategy;
 };
 
@@ -176,27 +211,39 @@ private:
 class malloc_strategy_t
 {
 public:
-    malloc_strategy_t() { }
-    ~malloc_strategy_t() { }
-
-    ResultCode on_initialize(allocator_t<malloc_strategy_t>* super) { 
-        return RecluseResult_Ok; 
+    ResultCode on_initialize(allocator_t<malloc_strategy_t>* super)
+    {
+        return RecluseResult_Ok;
     }
 
-    ResultCode on_allocate(allocator_t<malloc_strategy_t>* super, allocation_t* pOutput, U64 requestSz, U16 alignment = 1) {
-        U64 offset = alignment - 1 + sizeof(void*);
-        U64 neededSzBytes = requestSz + offset;
-        void* ptr = malloc(neededSzBytes);
-        void** ptrr = (void**)(((UPtr)(ptr) + offset) & ~(alignment - 1));
-        ptrr[-1] = ptr;
-        pOutput->baseAddress = (U64)(void*)ptrr;
+    ResultCode on_allocate(allocator_t<malloc_strategy_t>* super, allocation_t* pOutput, U64 requestSz, U16 alignment = 1)
+    {
+        if (!pOutput || alignment == 0 || (alignment & (alignment - 1)) != 0)
+            return RecluseResult_InvalidArgs;
+
+        const U64 effectiveAlignment = alignment < alignof(void*) ? alignof(void*) : alignment;
+        const U64 overhead = effectiveAlignment - 1 + sizeof(void*);
+        const U64 maxSize = static_cast<U64>(std::numeric_limits<size_t>::max());
+        if (requestSz > maxSize - overhead)
+            return RecluseResult_OutOfMemory;
+
+        void* rawMemory = std::malloc(static_cast<size_t>(requestSz + overhead));
+        if (!rawMemory)
+            return RecluseResult_OutOfMemory;
+
+        const UPtr start = reinterpret_cast<UPtr>(rawMemory) + sizeof(void*);
+        const UPtr alignedAddress = (start + effectiveAlignment - 1) & ~static_cast<UPtr>(effectiveAlignment - 1);
+        reinterpret_cast<void**>(alignedAddress)[-1] = rawMemory;
+        pOutput->baseAddress = alignedAddress;
         pOutput->sizeBytes = requestSz;
         return RecluseResult_Ok;
     }
 
-    ResultCode on_free(allocator_t<malloc_strategy_t>* super, allocation_t* pOutput) {
-        void** ptrr = (void**)pOutput->baseAddress;
-        ::free(ptrr[-1]);
+    ResultCode on_free(allocator_t<malloc_strategy_t>* super, allocation_t* pOutput)
+    {
+        if (!pOutput || pOutput->baseAddress == 0ull)
+            return RecluseResult_InvalidArgs;
+        std::free(reinterpret_cast<void**>(pOutput->baseAddress)[-1]);
         return RecluseResult_Ok;
     }
 

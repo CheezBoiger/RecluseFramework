@@ -1,4 +1,5 @@
 
+#include <Recluse/Memory/LinearAllocationStrategy.hpp>
 #include <Recluse/Structures/LinkedList.hpp>
 #include <Recluse/Structures/HashTable.hpp>
 #include <Recluse/Structures/RBTree.hpp>
@@ -319,6 +320,40 @@ TEST(StructureTest, FixedMapMoveOperationsTransferValuesSafely)
     EXPECT_TRUE(moved.empty());
     EXPECT_EQ(destination.find(99), destination.end());
     EXPECT_EQ(*destination.find(2), "two");
+}
+
+TEST(StructureTest, AllocatorStrategiesOwnAndMoveTheirBackingMemory)
+{
+    static_assert(!std::is_copy_constructible<allocator_t<malloc_strategy_t>>::value,
+        "allocator copies must not alias strategy state");
+    static_assert(!std::is_copy_assignable<allocator_t<malloc_strategy_t>>::value,
+        "allocator copies must not alias strategy state");
+
+    LinearAllocator source(true, 0ull, 256ull);
+    ASSERT_TRUE(source.is_initialized());
+    void* sourceAllocation = source.allocate(32, 16);
+    ASSERT_NE(sourceAllocation, nullptr);
+
+    const UPtr sourceBase = source.get_base_address();
+    LinearAllocator destination(true, 0ull, 128ull);
+    ASSERT_TRUE(destination.is_initialized());
+    destination = std::move(source);
+
+    EXPECT_FALSE(source.is_initialized());
+    EXPECT_EQ(destination.get_base_address(), sourceBase);
+    EXPECT_EQ(destination.get_total_size_bytes(), 256ull);
+    EXPECT_NE(destination.allocate(32, 16), nullptr);
+
+    malloc_allocator_t mallocAllocator(malloc_strategy_t{});
+    EXPECT_EQ(mallocAllocator.allocate(24, 3), nullptr);
+    EXPECT_EQ(mallocAllocator.get_last_error(), RecluseResult_InvalidArgs);
+    EXPECT_EQ(mallocAllocator.allocate(~0ull, 16), nullptr);
+    EXPECT_EQ(mallocAllocator.get_last_error(), RecluseResult_OutOfMemory);
+
+    void* alignedAllocation = mallocAllocator.allocate(24, 16);
+    ASSERT_NE(alignedAllocation, nullptr);
+    EXPECT_EQ(reinterpret_cast<UPtr>(alignedAllocation) % 16, 0ull);
+    mallocAllocator.free(alignedAllocation);
 }
 
 TEST(StructureTest, SingleLinkedList)
