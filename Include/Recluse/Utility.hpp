@@ -9,7 +9,10 @@
 #include <Recluse/Math/MathCommons.hpp>
 
 #include "RecluseFramework_exports.hpp"
+#include <limits>
 #include <map>
+#include <type_traits>
+#include <utility>
 
 namespace Recluse {
 
@@ -34,25 +37,45 @@ public:
 
     reference_t& operator=(const reference_t& ref)
     {
-        m_ref = ref.m_ref;
+        if (this != &ref)
+            m_ref = ref.m_ref;
         return (*this);
     }
 
     reference_t& operator=(reference_t&& ref) noexcept
     {
-        m_ref = ref.m_ref;
-        ref.m_ref = 0;
+        if (this != &ref)
+        {
+            m_ref = ref.m_ref;
+            ref.m_ref = 0;
+        }
         return (*this);
     }
 
     reference_t& operator=(I32 ref)
     {
-        m_ref = ref;
+        m_ref = Math::maximum<I32>(0, ref);
         return (*this);
     }
 
-    void            add(U32 addition = 1) { m_ref += addition; }
-    I32             release(U32 sub = 1) { m_ref = Math::maximum<I32>(0, m_ref - (I32)sub); return m_ref; }
+    void            add(U32 addition = 1)
+    {
+        const I32 maximum = std::numeric_limits<I32>::max();
+        if (m_ref >= maximum || addition > static_cast<U32>(maximum - m_ref))
+            m_ref = maximum;
+        else
+            m_ref += static_cast<I32>(addition);
+    }
+    I32             release(U32 sub = 1)
+    {
+        if (sub == 0)
+            return m_ref;
+        if (sub >= static_cast<U32>(m_ref))
+            m_ref = 0;
+        else
+            m_ref -= static_cast<I32>(sub);
+        return m_ref;
+    }
     I32             get() const { return m_ref; }
     Bool            has_references() const { return (m_ref != 0); }
     void            reset() { m_ref = 0; }
@@ -79,6 +102,36 @@ public:
         , m_obj(std::move(obj))
     { }
 
+    ref_t(const ref_t& ref)
+        : reference_t(ref)
+        , m_obj(ref.m_obj)
+    { }
+
+    ref_t(ref_t&& ref) noexcept(std::is_nothrow_move_constructible_v<object_t>)
+        : reference_t(std::move(ref))
+        , m_obj(std::move(ref.m_obj))
+    { }
+
+    ref_t& operator=(const ref_t& ref)
+    {
+        if (this != &ref)
+        {
+            reference_t::operator=(ref);
+            m_obj = ref.m_obj;
+        }
+        return (*this);
+    }
+
+    ref_t& operator=(ref_t&& ref) noexcept(std::is_nothrow_move_assignable_v<object_t>)
+    {
+        if (this != &ref)
+        {
+            reference_t::operator=(std::move(ref));
+            m_obj = std::move(ref.m_obj);
+        }
+        return (*this);
+    }
+
     ref_t& operator=(const object_t& obj)
     {
         reference_t::operator=(0);
@@ -95,6 +148,7 @@ public:
 
     object_t& get() { return m_obj; }
     const object_t& get() const { return m_obj; }
+    I32 get_reference_count() const { return reference_t::get(); }
 
     object_t& operator()() { return m_obj; }
     const object_t& operator()() const { return m_obj; }

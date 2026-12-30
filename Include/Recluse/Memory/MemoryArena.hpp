@@ -15,16 +15,16 @@ namespace Recluse {
 // dynamic is true. If dynamic is false, then the memory heap will not reallocate more memory and will return nullptr if out of memory.
 // pageSz is the page size, for paged memory heap allocations. Usually, should be 0, unless a massive heap is needed.
 template<U32 defaultSizeBytes, Bool dynamic = false, U32 pageSz = 0ull>
-class ArenaAllocator
+class arena_allocator
 {
 public:
     
-    ArenaAllocator(uint sizeBytes = defaultSizeBytes, uint pageSize = pageSz)
+    arena_allocator(uint sizeBytes = defaultSizeBytes, uint pageSize = pageSz)
     {
         initialize(sizeBytes, pageSize);
     }
 
-    ~ArenaAllocator()
+    ~arena_allocator()
     {
         destroy();
     }
@@ -32,7 +32,7 @@ public:
     // Allocate and cast to Type. 
     // \param arrayCount The number of Type objects to allocate as an array. 1 is default. Should not be 0.
     template<typename Type>
-    Type* allocateType(U32 arrayCount = 1u, U16 alignment = 1u)
+    Type* allocate_type(U32 arrayCount = 1u, U16 alignment = 1u)
     {
         R_ASSERT_FORMAT(arrayCount > 0, "Incorrect size passed to allocate.");
         if (arrayCount == 0) return nullptr;
@@ -42,7 +42,7 @@ public:
             while (allocator->get_last_error() == RecluseResult_OutOfMemory)
             {
                 // Resize with double to original, plus the requested size.
-                Bool success = resize(static_cast<uint>(memArena.getTotalSizeBytes() * 2 + sizeof(Type)) * arrayCount, static_cast<uint>(memArena.getPageSizeBytes()));
+                Bool success = resize(static_cast<uint>(memory_pool.getTotalSizeBytes() * 2 + sizeof(Type)) * arrayCount, static_cast<uint>(memory_pool.getPageSizeBytes()));
                 if (success)
                     ptr = (Type*)allocator->allocate(sizeof(Type) * arrayCount, alignment);
             }
@@ -59,7 +59,7 @@ public:
             while (allocator->get_last_error() == RecluseResult_OutOfMemory)
             {
                 // Resize with double to original, plus the requested size.
-                Bool success = resize(static_cast<uint>(memArena.getTotalSizeBytes() * 2 + sizeBytes), static_cast<uint>(memArena.getPageSizeBytes()));
+                Bool success = resize(static_cast<uint>(memory_pool.getTotalSizeBytes() * 2 + sizeBytes), static_cast<uint>(memory_pool.getPageSizeBytes()));
                 if (success)
                     ptr = (void*)allocator->allocate(sizeBytes, alignment);
             }
@@ -77,21 +77,21 @@ public:
         allocator->reset();
     }
 
-    U32 getTotalAllocations() const 
+    U32 get_total_allocations() const 
     {
         return 0;
     }
 
-    UPtr getBaseAddress() const
+    UPtr get_base_address() const
     {
-        return memArena.getBaseAddress() + sizeof(LinearAllocator);
+        return memory_pool.getBaseAddress() + sizeof(LinearAllocator);
     }
 
     Bool resize(uint newSize, uint pageSize)
     {
-        memArena.resize(newSize, pageSize);
-        allocator = (LinearAllocator*)memArena.getBaseAddress();
-        ResultCode result = allocator->rebase(memArena.getPtrAddressAt(sizeof(LinearAllocator)), memArena.getTotalSizeBytes() - sizeof(LinearAllocator));
+        memory_pool.resize(newSize, pageSize);
+        allocator = (LinearAllocator*)memory_pool.getBaseAddress();
+        ResultCode result = allocator->rebase(memory_pool.getPtrAddressAt(sizeof(LinearAllocator)), memory_pool.getTotalSizeBytes() - sizeof(LinearAllocator));
         return (result == RecluseResult_Ok);
     }
 
@@ -99,19 +99,19 @@ private:
 
     void initialize(u64 newSizeBytes, u64 pageSize)
     {
-        memArena.preAllocate(newSizeBytes + sizeof(LinearAllocator), pageSize);
-        allocator = new ((void*)memArena.getBaseAddress()) LinearAllocator();
-        allocator->initialize(memArena.getPtrAddressAt(sizeof(LinearAllocator)), memArena.getTotalSizeBytes() - sizeof(LinearAllocator));
+        memory_pool.preAllocate(newSizeBytes + sizeof(LinearAllocator), pageSize);
+        allocator = new ((void*)memory_pool.getBaseAddress()) LinearAllocator();
+        allocator->initialize(memory_pool.getPtrAddressAt(sizeof(LinearAllocator)), memory_pool.getTotalSizeBytes() - sizeof(LinearAllocator));
     }
 
     void destroy()
     {
         allocator->cleanUp();
-        memArena.clear();
-        memArena.release();
+        memory_pool.clear();
+        memory_pool.release();
     }
 
-    MemoryPool memArena;
+    MemoryPool memory_pool;
     LinearAllocator* allocator;
 };
 
@@ -121,56 +121,56 @@ private:
 // The MemoryArena class provides methods to allocate memory for specific types, allocate raw memory, 
 // free allocated memory, clear the arena, and get the base address of the allocated memory. 
 // It also supports dynamic resizing if needed.
-class MemoryArena
+class memory_arena
 {
 public:
-    MemoryArena(uint sizeBytes = 1024, uint pageSize = 0)
-        : scratchMemory(sizeBytes, pageSize)
+    memory_arena(uint sizeBytes = 1024, uint pageSize = 0)
+        : scratch_memory(sizeBytes, pageSize)
     {}
 
         // Allocate and cast to Type. 
     // \param arrayCount The number of Type objects to allocate as an array. 1 is default. Should not be 0.
     template<typename Type>
-    Type* allocateType(U32 arrayCount = 1u, U16 alignment = 1u)
+    Type* allocate_type(U32 arrayCount = 1u, U16 alignment = 1u)
     {
         R_ASSERT_FORMAT(arrayCount > 0, "Incorrect size passed to allocate.");
         if (arrayCount == 0) return nullptr;
-        Type* ptr = (Type*)scratchMemory.allocate(sizeof(Type) * arrayCount, alignment);
+        Type* ptr = (Type*)scratch_memory.allocate(sizeof(Type) * arrayCount, alignment);
         return ptr;
     }
 
     void* allocate(UPtr sizeBytes, U16 alignment = 1u)
     {
         R_ASSERT(alignment > 0 && sizeBytes > 0);
-        void* ptr = (void*)scratchMemory.allocate(sizeBytes, alignment);
+        void* ptr = (void*)scratch_memory.allocate(sizeBytes, alignment);
         return ptr;
     }
 
     void free(void* ptr)
     {
-        scratchMemory.free(ptr);
+        scratch_memory.free(ptr);
     }
 
     void clear()
     {
-        scratchMemory.clear();
+        scratch_memory.clear();
     }
 
     void reset() {
         clear();
     }
 
-    U32 getTotalAllocations() const 
+    U32 get_total_allocations() const 
     {
         return 0;
     }
 
-    UPtr getBaseAddress() const
+    UPtr get_base_address() const
     {
-        return scratchMemory.getBaseAddress();
+        return scratch_memory.get_base_address();
     }
 
 private:
-    ArenaAllocator<1024, false, 0> scratchMemory;
+    arena_allocator<1024, false, 0> scratch_memory;
 };
 } // Recluse
