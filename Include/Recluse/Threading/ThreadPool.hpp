@@ -54,7 +54,11 @@ public:
     uint getWorkerCount() const { return (uint)m_threadWorkers.size(); }
 
     // Obtain the worker id of a specific worker in the pool.
-    U64 getWorkerId(uint index) const { return m_threadWorkers[index].workerId; }
+    U64 getWorkerId(uint index) const
+    {
+        ScopedCriticalSection lock(m_taskCs);
+        return m_threadWorkers[index].workerId;
+    }
 
     // Submits a task to the pool, this will be picked up by a worker thread 
     // and completed.    
@@ -95,17 +99,17 @@ private:
         }
 
         Thread                      thread;
-        volatile Status             status;
+        Status                      status;
         uint                        workerIndex;
         CriticalSection::Reference  section;
         ThreadPool*                 poolRef;
-        volatile U64                workerId;
+        U64                         workerId;
 
         ThreadTask  nextTask();
-        void        signal(Signal signal) { signals |= signal; }
-        U32         getSignals() { return signals; }
+        void        signal(Signal signal) { ScopedCriticalSection lock(section); signals |= signal; }
+        U32         getSignals() { ScopedCriticalSection lock(section); return signals; }
         void        join();
-        void        clearSignals() { signals = 0; }
+        void        clearSignals() { ScopedCriticalSection lock(section); signals = 0; }
 
     private:
         U32         signals;

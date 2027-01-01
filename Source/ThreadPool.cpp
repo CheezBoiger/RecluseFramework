@@ -17,25 +17,31 @@ U32 ThreadPool::threadEntryTask(void* payload)
     }
 
     // Initialize the worker's status and id.
-    worker->status = ThreadPool::Status_Running;
-    worker->workerId = getCurrentThreadId();
+    {
+        ScopedCriticalSection lock(worker->section);
+        worker->status = ThreadPool::Status_Running;
+        worker->workerId = getCurrentThreadId();
+    }
 
     // Check and loop while we aren't signaled to stop.
     while (!(worker->getSignals() & ThreadPool::Signal_Stop))
     {
         // Try to pull the next task.
         ThreadTask task = worker->nextTask();
-        if (task && worker->status == ThreadPool::Status_Running)
+        if (task)
         {
             task();
         }
         else
         {
-            worker->status = ThreadPool::Status_Idle;
+            std::this_thread::yield();
         }
     }
 
-    worker->status = ThreadPool::Status_Stopped;
+    {
+        ScopedCriticalSection lock(worker->section);
+        worker->status = ThreadPool::Status_Stopped;
+    }
     return RecluseResult_Ok;
 }
 
@@ -101,6 +107,10 @@ ThreadTask ThreadPool::Worker::nextTask()
             poolRef->m_jobTasks.pop_front();
             status = ThreadPool::Status_Running;
         }
+        else
+        {
+            status = ThreadPool::Status_Idle;
+        }
     }
     return task;
 }
@@ -114,19 +124,24 @@ void ThreadPool::Worker::join()
 
 void ThreadPool::waitIdle()
 {
-    while (true) 
+    while (true)
     {
-        ScopedCriticalSection _(m_taskCs);
-        Bool empty = m_jobTasks.empty();
-        if (empty)
-            break;
-    }
-
-    for (const auto& worker : m_threadWorkers)
-    {
-        // Spinlock until workers are done.
-        while (worker.status != Status_Idle && worker.status != Status_Stopped) {
+        bool idle = true;
+        {
+            ScopedCriticalSection lock(m_taskCs);
+            idle = m_jobTasks.empty();
+            for (const auto& worker : m_threadWorkers)
+            {
+                if (worker.status != Status_Idle && worker.status != Status_Stopped)
+                {
+                    idle = false;
+                    break;
+                }
+            }
         }
+        if (idle)
+            return;
+        std::this_thread::yield();
     }
 }
 

@@ -261,6 +261,21 @@ TEST_F(ThreadPoolTest, ExecutesMultipleTasksConcurrently) {
     pool.stop();
 }
 
+TEST_F(ThreadPoolTest, WaitIdleSynchronizesRepeatedBatches) {
+    ThreadPool pool(2);
+    pool.start();
+    for (int batch = 0; batch < 100; ++batch) {
+        std::array<int, 16> results = {};
+        for (size_t i = 0; i < results.size(); ++i) {
+            pool.submitTask([&results, i, batch]() { results[i] = batch + 1; });
+        }
+        pool.waitIdle();
+        for (int result : results)
+            EXPECT_EQ(result, batch + 1);
+    }
+    pool.stop();
+}
+
 // 5. Order Independence / Parallel Execution Proof
 TEST_F(ThreadPoolTest, WorkersExecuteInParallel) {
     ThreadPool pool(2);
