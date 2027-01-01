@@ -4,104 +4,73 @@
 #include <Recluse/Math/MathCommons.hpp>
 #include <Recluse/Messaging.hpp>
 
-#include <math.h>
-
 namespace Recluse {
+namespace {
+
+// Smallest order such that (1 << order) >= sizeBytes.
+U32 orderOf(U64 sizeBytes)
+{
+    U32 order = 0;
+    while (order < 63 && (1ull << order) < sizeBytes)
+        ++order;
+    return order;
+}
+} // namespace
 
 
 ResultCode BuddyStrategy::on_initialize(allocator_t<BuddyStrategy>* super)
 {
-    U64 totalSzBytes = super->get_total_size_bytes();
-    UPtr baseAddr    = super->get_base_address();
+    const U64 totalSzBytes = super->get_total_size_bytes();
 
     // Size must be power of 2.
-    R_ASSERT(Math::isPowerOf2(totalSzBytes));
-    
-    U32 nthBit  = (U32)ceil(log2(totalSzBytes));  
+    if (!Math::isPowerOf2(totalSzBytes))
+        return RecluseResult_InvalidArgs;
 
-    m_maxOrder  = nthBit + 1;
+    m_totalSizeBytes    = totalSzBytes;
+    m_maxOrder          = orderOf(totalSzBytes);
 
-    m_freeList.resize(m_maxOrder);
-
-    BuddyBlock block    = { };
-    block.blockId       = nthBit;
-    block.addressBytes   = baseAddr;
-    block.memSzBytes    = totalSzBytes;
-
-    // Store big block as initialized to the whole memory region.
-    m_freeList[nthBit].push_back(block);
-
-    return RecluseResult_Ok;
+    return on_reset(super);
 }
 
 
 ResultCode BuddyStrategy::on_allocate(allocator_t<BuddyStrategy>* super, allocation_t* pOutput, U64 requestSz, U16 alignment)
 {
-    R_ASSERT(Math::isPowerOf2(alignment));
-    U64 neededSzBytes   = requestSz + (alignment - 1);
-    
-    U32 nthBit          = (U32)ceil(log2(neededSzBytes));
-    
-    if (m_freeList[nthBit].size() > 0) 
+    if (!pOutput || !Math::isPowerOf2(alignment))
+        return RecluseResult_InvalidArgs;
+
+    const UPtr baseAddr = super->get_base_address();
+    // Blocks are only naturally aligned if the base address is too, otherwise pad the request.
+    const U64 padding   = alignOffset(baseAddr, alignment) ? alignment - 1ull : 0ull;
+    if (requestSz > m_totalSizeBytes || padding > m_totalSizeBytes - requestSz)
+        return RecluseResult_OutOfMemory;
+
+    U64 neededSzBytes = requestSz + padding;
+    if (neededSzBytes < alignment)
+        neededSzBytes = alignment;
+    if (neededSzBytes > m_totalSizeBytes)
+        return RecluseResult_OutOfMemory;
+
+    const U32 order = orderOf(neededSzBytes);
+    U32 splitOrder  = order;
+    while (splitOrder <= m_maxOrder && m_freeList[splitOrder].empty())
+        ++splitOrder;
+
+    if (splitOrder > m_maxOrder)
+        return RecluseResult_OutOfMemory;
+
+    const U64 offset = *m_freeList[splitOrder].begin();
+    m_freeList[splitOrder].erase(m_freeList[splitOrder].begin());
+
+    // Split down to the requested order, releasing the upper half of each split.
+    while (splitOrder > order)
     {
-        BuddyBlock block = m_freeList[nthBit][0];
-        m_freeList[nthBit].erase(m_freeList[nthBit].begin());
-        U64 blockAddress                        = block.addressBytes;
-        pOutput->baseAddress                    = align(block.addressBytes, alignment);
-        pOutput->sizeBytes                      = block.memSzBytes;
-        m_allocatedBlocks[pOutput->baseAddress] = makeBlockAllocation(blockAddress, block.memSzBytes);
-    } 
-    else 
-    {
-        U32 i = 0;
-        for (i = nthBit + 1; i < m_maxOrder; ++i) 
-        {
-            if (m_freeList[i].size() != 0) 
-            {
-                break;
-            }
-
-        }
-
-        if (i == m_maxOrder) 
-        {
-            return RecluseResult_OutOfMemory;   
-        } 
-        else 
-        {
-            BuddyBlock block    = { };
-            block               = m_freeList[i][0];
-
-            // Split block into halves.
-            m_freeList[i].erase(m_freeList[i].begin());
-            i--;
-
-            for (; i >= nthBit; --i) 
-            {
-                // split to two blocks and push back.
-                BuddyBlock blockLeft;
-                BuddyBlock blockRight;
-                
-                blockLeft.addressBytes   = block.addressBytes;
-                blockLeft.memSzBytes    = (block.memSzBytes >> 1ull);
-                
-                blockRight.addressBytes  = blockLeft.addressBytes + blockLeft.memSzBytes;
-                blockRight.memSzBytes   = (block.memSzBytes >> 1ull);
-
-                m_freeList[i].push_back(blockLeft);
-                m_freeList[i].push_back(blockRight);
-
-                block = m_freeList[i][0];
-                m_freeList[i].erase(m_freeList[i].begin());
-            }
-        
-            // Allocate the buddy block. Use the aligned address as the key to the mapped buddy block.
-            U64 blockAddress                        = block.addressBytes;
-            pOutput->baseAddress                    = align(blockAddress, alignment);
-            pOutput->sizeBytes                      = block.memSzBytes;
-            m_allocatedBlocks[pOutput->baseAddress] = makeBlockAllocation(blockAddress, block.memSzBytes);
-        }
+        --splitOrder;
+        m_freeList[splitOrder].insert(offset + (1ull << splitOrder));
     }
+
+    pOutput->baseAddress                        = align(baseAddr + offset, alignment);
+    pOutput->sizeBytes                          = (1ull << order);
+    m_allocatedBlocks[pOutput->baseAddress]     = { offset, order };
 
     return RecluseResult_Ok;
 }
@@ -109,74 +78,37 @@ ResultCode BuddyStrategy::on_allocate(allocator_t<BuddyStrategy>* super, allocat
 
 ResultCode BuddyStrategy::on_free(allocator_t<BuddyStrategy>* super, allocation_t* pOutput)
 {
-    if (m_allocatedBlocks.find(pOutput->baseAddress) == m_allocatedBlocks.end()) 
-    {
+    auto it = m_allocatedBlocks.find(pOutput->baseAddress);
+    if (it == m_allocatedBlocks.end()) 
         return RecluseResult_Failed;
-    
-    }
 
-    // Get the block allocation using the aligned address.
-    const BlockAllocation& blockAllocation = m_allocatedBlocks[pOutput->baseAddress];    
+    U64 offset  = it->second.offsetBytes;
+    U32 order   = it->second.order;
+    pOutput->sizeBytes = (1ull << order);
+    m_allocatedBlocks.erase(it);
 
-    UPtr baseAddr       = super->get_base_address();
-    //U64 szBytes         = pOutput->sizeBytes;
-    U32 nthBit          = (U32)ceil(log2(blockAllocation.sizeBytes));
-    U32 buddyNumber     = (U32)(blockAllocation.baseAddress / blockAllocation.sizeBytes);
-    SizeT buddyAddr     = 0;
-    U64 allocOffset     = blockAllocation.baseAddress - baseAddr;
-
-    // memSzBytes is always the power of our N-th value.
-    BuddyBlock block    = { };
-    block.addressBytes   = allocOffset;
-    block.memSzBytes    = (1ull << nthBit);
-
-    m_freeList[nthBit].push_back(block);
-
-    buddyAddr = (buddyNumber & 1)
-        ? (allocOffset - (1ull << nthBit)) 
-        : (allocOffset + (1ull << nthBit));
-
-    //
-    for (U32 i = 0; i < m_freeList[nthBit].size(); ++i) 
+    // Merge with the buddy block for as long as it is also free.
+    while (order < m_maxOrder)
     {
-        // Merge blocks together, if applicable.
-        if (m_freeList[nthBit][i].addressBytes == buddyAddr) 
-        {
-            // Check if even, merge with alloc offset. Otherwise, use buddyaddr
-            if (Math::isEven(buddyNumber)) 
-            {
-                BuddyBlock newBlock     = { };
-                newBlock.addressBytes    = allocOffset;
-                newBlock.memSzBytes     = 2ull * (1ull << nthBit);
-                m_freeList[nthBit + 1].push_back(newBlock);
-             
-            } 
-            else 
-            {
-                BuddyBlock newBlock     = { };
-                newBlock.addressBytes    = buddyAddr;
-                newBlock.memSzBytes     = 2ull * (1ull << nthBit);
-                m_freeList[nthBit + 1].push_back(newBlock);
-            
-            }
-
-            m_freeList[nthBit].erase(m_freeList[nthBit].begin() + i);
-            m_freeList[nthBit].erase(m_freeList[nthBit].begin() + m_freeList[nthBit].size() - 1);
-
+        auto buddy = m_freeList[order].find(offset ^ (1ull << order));
+        if (buddy == m_freeList[order].end())
             break;
-        }
+        m_freeList[order].erase(buddy);
+        offset &= ~(1ull << order);
+        ++order;
     }
 
-    // Erase the block after, using the aligned address.
-    pOutput->sizeBytes = blockAllocation.sizeBytes;
-    m_allocatedBlocks.erase(pOutput->baseAddress);
+    m_freeList[order].insert(offset);
     return RecluseResult_Ok;
 }
 
 
 ResultCode BuddyStrategy::on_reset(allocator_t<BuddyStrategy>* super)
 {
-    return RecluseResult_NoImpl;
+    m_allocatedBlocks.clear();
+    m_freeList.assign(m_maxOrder + 1, std::set<U64>());
+    m_freeList[m_maxOrder].insert(0ull);
+    return RecluseResult_Ok;
 }
 
 

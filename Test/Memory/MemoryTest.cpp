@@ -2,6 +2,10 @@
 #include <gtest/gtest.h>
 #include <Recluse/Memory/MemoryArena.hpp>
 #include <Recluse/Structures/LinkedList.hpp>
+#include <Recluse/Memory/BuddyAllocationStrategy.hpp>
+#include <Recluse/Memory/LinearAllocationStrategy.hpp>
+#include <cstdlib>
+#include <vector>
 
 TEST(MemoryTest, MemoryArenaStaticAllocate)
 {
@@ -116,4 +120,68 @@ TEST(MemoryTest, MemoryPoolClearDefault)
 
     EXPECT_EQ(data[0], 1);
     EXPECT_EQ(data[9], 0xF);
+}
+
+TEST(MemoryTest, BuddyAllocatorCoalescesAndReusesBlocks)
+{
+    using namespace Recluse;
+    const UPtr base = 1ull << 20;
+    BuddyAllocator allocator(false, base, 1024);
+
+    std::vector<void*> blocks;
+    for (u32 i = 0; i < 8; ++i)
+    {
+        void* block = allocator.allocate(100);
+        ASSERT_NE(block, nullptr);
+        for (void* other : blocks)
+            EXPECT_GE(std::abs(static_cast<char*>(block) - static_cast<char*>(other)), 128);
+        blocks.push_back(block);
+    }
+    EXPECT_EQ(allocator.allocate(1), nullptr);
+    EXPECT_EQ(allocator.get_last_error(), RecluseResult_OutOfMemory);
+
+    for (u32 i : { 1u, 6u, 3u, 4u, 0u, 7u, 2u, 5u })
+    {
+        allocator.free(blocks[i]);
+        EXPECT_EQ(allocator.get_last_error(), RecluseResult_Ok);
+    }
+    void* whole = allocator.allocate(1024);
+    EXPECT_EQ(reinterpret_cast<UPtr>(whole), base);
+    allocator.free(whole);
+    allocator.free(whole);
+    EXPECT_EQ(allocator.get_last_error(), RecluseResult_Failed);
+}
+
+TEST(MemoryTest, BuddyAllocatorHonorsAlignmentAndBounds)
+{
+    using namespace Recluse;
+    BuddyAllocator allocator(false, 1ull << 20, 4096);
+    ASSERT_NE(allocator.allocate(1), nullptr);
+    void* aligned = allocator.allocate(16, 1024);
+    ASSERT_NE(aligned, nullptr);
+    EXPECT_EQ(reinterpret_cast<UPtr>(aligned) % 1024, 0u);
+    EXPECT_EQ(allocator.allocate(8192), nullptr);
+    EXPECT_EQ(allocator.allocate(~0ull), nullptr);
+    allocator.reset();
+    EXPECT_NE(allocator.allocate(4096), nullptr);
+
+    BuddyAllocator offsetBase(false, 100, 1024);
+    void* padded = offsetBase.allocate(16, 64);
+    ASSERT_NE(padded, nullptr);
+    EXPECT_EQ(reinterpret_cast<UPtr>(padded) % 64, 0u);
+    EXPECT_GE(reinterpret_cast<UPtr>(padded), 100u);
+}
+
+TEST(MemoryTest, LinearAllocatorAlignsAndResets)
+{
+    using namespace Recluse;
+    const UPtr base = 4096;
+    LinearAllocator allocator(false, base, 256);
+    EXPECT_EQ(reinterpret_cast<UPtr>(allocator.allocate(3)), base);
+    EXPECT_EQ(reinterpret_cast<UPtr>(allocator.allocate(8, 64)), base + 64);
+    EXPECT_EQ(reinterpret_cast<UPtr>(allocator.allocate(184)), base + 72);
+    EXPECT_EQ(allocator.allocate(1), nullptr);
+    EXPECT_EQ(allocator.allocate(~0ull), nullptr);
+    allocator.reset();
+    EXPECT_EQ(reinterpret_cast<UPtr>(allocator.allocate(256)), base);
 }

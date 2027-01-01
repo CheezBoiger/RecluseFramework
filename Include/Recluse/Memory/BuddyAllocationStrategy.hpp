@@ -7,18 +7,13 @@
 
 #include <vector>
 #include <map>
+#include <set>
 
 namespace Recluse {
 
 
-struct BuddyBlock 
-{
-    U64     memSzBytes;     // Likely sizes of 64 KB
-    U64     addressBytes;    // Offset of the buddy block in virtual memory.
-    U64     blockId;        // block id.
-};
-
-// Buddy allocator strategy implementation.
+// Buddy allocator strategy implementation. The managed size must be a power of two.
+// Blocks are naturally aligned to their size, relative to the allocator base address.
 //
 class BuddyStrategy
 {
@@ -42,18 +37,19 @@ public:
         return RecluseResult_NoImpl;
     }
 
-    inline BlockAllocation makeBlockAllocation(U64 blockAddress, U64 blockSzBytes)
-    {
-        return { blockAddress, blockSzBytes };
-    }
+    private:
 
-private:
+        struct Block
+        {
+            U64 offsetBytes;
+            U32 order;
+        };
 
-    std::vector<std::vector<BuddyBlock>>        m_freeList;
-    std::map<SizeT, BlockAllocation>            m_allocatedBlocks;
-    U32                                         m_maxOrder;
-    size_t                                      m_totalSizeBytes;
-};
+        std::vector<std::set<U64>>                  m_freeList;         // Free block offsets, indexed by order.
+        std::map<UPtr, Block>                       m_allocatedBlocks;  // Keyed by the returned (aligned) address.
+        U32                                         m_maxOrder;
+        U64                                         m_totalSizeBytes;
+    };
 
 typedef allocator_t<BuddyStrategy> BuddyAllocator;
 } // Recluse

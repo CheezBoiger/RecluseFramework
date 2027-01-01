@@ -27,19 +27,17 @@ public:
     ResultCode on_allocate(allocator_t<LinearStrategy>* super, allocation_t* pOutput, U64 requestSz, U16 alignment)
     {
         R_ASSERT(Math::isPowerOf2(alignment));
-        UPtr neededSzBytes   = requestSz + alignOffset(m_top, alignment);
-        U64 totalSzBytes     = super->get_total_size_bytes();
-        UPtr szAddr          = super->get_base_address() + totalSzBytes;
-        UPtr endAddr         = m_top + neededSzBytes;
-    
-        if (endAddr > szAddr) 
+        const UPtr endAddr      = super->get_base_address() + super->get_total_size_bytes();
+        const UPtr alignedAddr  = align(m_top, alignment);
+
+        if (alignedAddr > endAddr || requestSz > endAddr - alignedAddr) 
         {
             return RecluseResult_OutOfMemory;
         }
 
-        pOutput->baseAddress        = align(m_top, alignment);
-        pOutput->sizeBytes          = neededSzBytes;
-        m_top                       = endAddr;
+        pOutput->baseAddress        = alignedAddr;
+        pOutput->sizeBytes          = requestSz + (alignedAddr - m_top);
+        m_top                       = alignedAddr + requestSz;
 
         return RecluseResult_Ok;
     }
