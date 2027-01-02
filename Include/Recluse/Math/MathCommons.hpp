@@ -155,13 +155,17 @@ static u32 popcount32(u32 num)
 
 static u32 popcount64(u64 num)
 {
-	return 0;
+	return popcount32(static_cast<u32>(num)) + popcount32(static_cast<u32>(num >> 32));
 }
 
 
 static u32 bitReverse32(u32 num)
 {
-	return 0;
+	num = ((num >> 1) & 0x55555555u) | ((num & 0x55555555u) << 1);
+	num = ((num >> 2) & 0x33333333u) | ((num & 0x33333333u) << 2);
+	num = ((num >> 4) & 0x0f0f0f0fu) | ((num & 0x0f0f0f0fu) << 4);
+	num = ((num >> 8) & 0x00ff00ffu) | ((num & 0x00ff00ffu) << 8);
+	return (num >> 16) | (num << 16);
 }
 } // Math
 } // Recluse

@@ -7,13 +7,13 @@ namespace Math {
 
 Float3 Float3::operator+(const Float3& rh) const
 {
-    return Float3(x + rh.x, y + rh.y);
+    return Float3(x + rh.x, y + rh.y, z + rh.z);
 }
 
 
 Float3 Float3::operator-(const Float3& rh) const
 {
-    return Float3(x - rh.x, y - rh.y);
+    return Float3(x - rh.x, y - rh.y, z - rh.z);
 }
 
 

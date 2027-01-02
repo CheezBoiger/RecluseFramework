@@ -7,6 +7,7 @@ set(RECLUSE_FRAMEWORK_TEST_NAME "RecluseFrameworkTest")
 set(TEST_FILES )
 
 set(TEST_FILES ${TEST_FILES} ${CMAKE_CURRENT_SOURCE_DIR}/Memory/MemoryTest.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/MathTest.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/MessageBusTest.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/StructureTest.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/UtilityTest.cpp

@@ -34,7 +34,7 @@ Bool intersects(const Bounds3d& a, const Bounds3d& b)
 {
     Bool x = (a.mmax.x >= b.mmin.x) && (a.mmin.x <= b.mmax.x);
     Bool y = (a.mmax.y >= b.mmin.y) && (a.mmin.y <= b.mmax.y);
-    Bool z = (a.mmax.z >= b.mmax.z) && (a.mmin.z <= b.mmax.z);
+    Bool z = (a.mmax.z >= b.mmin.z) && (a.mmin.z <= b.mmax.z);
     return (x && y && z);
 }
 
@@ -81,10 +81,10 @@ Bool intersects(const Bounds3d& a, const BoundsSphere& sp)
     // 3d collisions understood by this article:
     // https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_collision_detection
 
-    const Float3 offset = Float3(Math::maximum(a.mmin.x, Math::minimum(sp.point.x, a.mmax.x)),
-                                 Math::maximum(a.mmin.y, Math::minimum(sp.point.y, a.mmax.y)),
-                                 Math::maximum(a.mmin.z, Math::minimum(sp.point.z, a.mmax.z)));
-    const F32 distance = length(offset);
+    const Float3 closest = Float3(Math::maximum(a.mmin.x, Math::minimum(sp.point.x, a.mmax.x)),
+                                  Math::maximum(a.mmin.y, Math::minimum(sp.point.y, a.mmax.y)),
+                                  Math::maximum(a.mmin.z, Math::minimum(sp.point.z, a.mmax.z)));
+    const F32 distance = length(closest - sp.point);
     return (distance < sp.radius);
 }
 

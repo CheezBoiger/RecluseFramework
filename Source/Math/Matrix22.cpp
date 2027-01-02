@@ -132,8 +132,8 @@ F32 determinant(const Matrix22& m)
 Matrix22 transpose(const Matrix22& m)
 {
     Matrix22 t = m;
-    t[1] = t[2];
-    t[2] = t[1];
+    t[1] = m[2];
+    t[2] = m[1];
     return t;
 }
 
